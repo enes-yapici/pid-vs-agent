@@ -12,6 +12,7 @@ Chemical-engineering portfolio project: compare PID control vs. AI-agent-assiste
 source .venv/bin/activate                      # Python 3.13 venv (numpy, scipy, matplotlib, pytest)
 python scripts/run_open_loop.py                # both open-loop experiments -> results/open_loop/*.csv, *.png; exit 1 if validation fails
 python scripts/run_steady_state_map.py         # phase 1b steady-state maps -> results/steady_state_map/ (~3 s)
+python scripts/run_energy_opt.py               # phase 1c constrained energy optimum -> results/energy_opt/; exit 1 if brute-force checks disagree
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -41,6 +42,13 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - The secondary (F/V, Q̇K) map finds every steady state as a root of Q̇K(T; F/V) = Q̇K by scanning T. This gives exact multiplicity.
   - The `[limits]` and `[steady_map]` config sections are loaded separately from `ReactorParams`.
 
+- **`cstr.energy_opt`** (phase 1c):
+  - Solves min |Q̇K|/P over (F/V, T), where P = F/V·VR·cB, subject to P ≥ P_ref, Q̇K ≤ −margin, Q̇K ≥ Q̇K_min and the box bounds.
+  - The solver is multi-start SLSQP in scaled variables.
+  - With finite-difference gradients, SLSQP routinely stops with "Positive directional derivative for linesearch" even at the true optimum. A run is therefore accepted on constraint feasibility, not on `res.success`, and correctness is checked by `curve_check` (exact 1D search along Q̇K = −margin) and `grid_check` (2D brute force).
+  - For margin = 0, E* = 0 and the optimum is not unique. A lexicographic tie-break then picks the point with maximum P on Q̇K = 0.
+  - Energy assumptions (no feed preheating) are documented in the README.
+
 ## Validated facts (nominal F/V = 14.19 1/h, Q̇K = −1113.5 kJ/h, T0 = 104.9 °C)
 
 - The only steady state is cA = 2.1402, cB = 1.0903, cC = 1.1323, cD = 0.3686, T = 114.19 °C, TK = 112.91 °C, and it is stable.
@@ -51,3 +59,7 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
 - The reachable region is bounded above by Q̇K = 0 (no heating), at roughly T ≈ 118 °C for low F/V down to 114 °C at F/V = 35.
   - Max cB (1.093) and min specific energy both sit on that boundary.
   - The energy minimum is degenerate: E → 0 as Q̇K → 0.
+- Energy optimum: for every margin, the active constraints are Q̇K = −margin **and the upper bound F/V = 35**. The production constraint is inactive, with P ≈ 2·P_nom.
+  - E* ≈ 0.78, 1.57 and 3.19 kJ/mol B for margins 250, 500 and 1000, against 7.20 at the nominal point.
+  - The price is conversion dropping from 0.58 to about 0.37, and yield from 0.214 to about 0.18.
+  - The result depends on excluding feed preheating, which would add about 226 kJ/mol B at nominal and about 258 at F/V = 35, reversing the ranking.

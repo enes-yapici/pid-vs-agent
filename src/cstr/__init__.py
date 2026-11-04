@@ -1,5 +1,9 @@
 from .model import CORE_IDX, INPUT_NAMES, STATE_NAMES, rate_constants, rhs
 from .params import Config, load_config
+from .energy_opt import (
+    EnergyOptResult, OperatingPoint, curve_check, evaluate, grid_check, production_rate,
+    solve_energy_opt,
+)
 from .simulate import SimResult, find_all_steady_states, is_stable, simulate, steady_state
 from .steady_map import (
     FVQKMap, FVTMap, map_fv_qk, map_fv_T, specific_energy, steady_state_at_T,
@@ -12,4 +16,6 @@ __all__ = [
     "SimResult", "find_all_steady_states", "is_stable", "simulate", "steady_state",
     "FVQKMap", "FVTMap", "map_fv_qk", "map_fv_T", "specific_energy",
     "steady_state_at_T", "steady_states_for_inputs",
+    "EnergyOptResult", "OperatingPoint", "curve_check", "evaluate", "grid_check",
+    "production_rate", "solve_energy_opt",
 ]
