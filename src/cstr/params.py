@@ -57,10 +57,33 @@ class SimSettings:
 
 
 @dataclass(frozen=True)
+class Limits:
+    """Fiziksel girdi sınırları (Engell-Klatt)."""
+    F_V_min: float
+    F_V_max: float
+    Q_K_min: float
+    Q_K_max: float
+
+
+@dataclass(frozen=True)
+class MapSettings:
+    F_V_n: int
+    T_min: float
+    T_max: float
+    T_n: int
+    Q_K_n: int
+    T_scan_min: float
+    T_scan_max: float
+    T_scan_n: int
+
+
+@dataclass(frozen=True)
 class Config:
     reactor: ReactorParams
     nominal: Nominal
     sim: SimSettings
+    limits: Limits
+    steady_map: MapSettings
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
@@ -73,4 +96,6 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
         reactor=reactor,
         nominal=Nominal(**raw["nominal"]),
         sim=SimSettings(**raw["simulation"]),
+        limits=Limits(**raw["limits"]),
+        steady_map=MapSettings(**raw["steady_map"]),
     )

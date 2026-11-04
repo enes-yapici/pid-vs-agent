@@ -11,6 +11,7 @@ Chemical-engineering portfolio project: compare PID control vs. AI-agent-assiste
 ```bash
 source .venv/bin/activate                      # Python 3.13 venv (numpy, scipy, matplotlib, pytest)
 python scripts/run_open_loop.py                # both open-loop experiments -> results/open_loop/*.csv, *.png; exit 1 if validation fails
+python scripts/run_steady_state_map.py         # phase 1b steady-state maps -> results/steady_state_map/ (~3 s)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -33,7 +34,20 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - `find_all_steady_states` scans many fsolve guesses.
   - `is_stable` checks eigenvalues of a numerical Jacobian.
 
+- **`cstr.steady_map`** (phase 1b):
+  - The main map is over **(F/V, T)**, the future agent's decision variables. `steady_state_at_T` solves the steady state analytically at fixed T: a quadratic in cA, then cB, cC, cD, then the required Q̇K from the energy balances. No fsolve is involved.
+  - Points with Q̇K outside `[limits]` are masked as unreachable.
+  - Specific energy is `|Q̇K| / (F/V·VR·cB)` in kJ/mol B.
+  - The secondary (F/V, Q̇K) map finds every steady state as a root of Q̇K(T; F/V) = Q̇K by scanning T. This gives exact multiplicity.
+  - The `[limits]` and `[steady_map]` config sections are loaded separately from `ReactorParams`.
+
 ## Validated facts (nominal F/V = 14.19 1/h, Q̇K = −1113.5 kJ/h, T0 = 104.9 °C)
 
 - The only steady state is cA = 2.1402, cB = 1.0903, cC = 1.1323, cD = 0.3686, T = 114.19 °C, TK = 112.91 °C, and it is stable.
 - The main experiment starts at +5 % of that steady state (temperatures scaled in °C, not K). The far-start experiment (cA = cA0, other concentrations 0, T = TK = T0) converges to the same point in about 20–25 min.
+- Q̇K(T; F/V) is strictly increasing over the whole F/V range, so every input pair has exactly one steady state, and that steady state is stable.
+  - The exception is F/V ≤ 3.4 combined with heavy cooling, where the steady-state T falls below 20 °C, outside the scan range.
+- At Q̇K = Q̇K_nom, cB(F/V) peaks at F/V ≈ 14.7, so the steady-state gain changes sign near the nominal point. This matters for PID design.
+- The reachable region is bounded above by Q̇K = 0 (no heating), at roughly T ≈ 118 °C for low F/V down to 114 °C at F/V = 35.
+  - Max cB (1.093) and min specific energy both sit on that boundary.
+  - The energy minimum is degenerate: E → 0 as Q̇K → 0.

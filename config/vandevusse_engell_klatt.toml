@@ -47,3 +47,23 @@ rtol    = 1e-8
 atol    = 1e-10
 initial_deviation = 0.05          # ana deney: kararlı durumdan +%5 sapma
 tolerance = 0.01                  # doğrulama toleransı, mol/L
+
+[limits]
+# Fiziksel girdi sınırları (Klatt & Engell, 1998)
+F_V_min = 3.0         # 1/sa
+F_V_max = 35.0        # 1/sa
+Q_K_min = -9000.0     # kJ/sa (en yüksek soğutma)
+Q_K_max = 0.0         # kJ/sa (yalnızca soğutma)
+
+[steady_map]
+# Ana harita: (F/V, T) — T sabitken kararlı durum ve gereken Q_K analitik çözülür
+F_V_n = 81
+T_min = 100.0         # °C
+T_max = 140.0         # °C
+T_n   = 81
+# İkincil harita: (F/V, Q_K) — çokluluk ve kararlılık; F/V ızgarası ana haritayla aynı
+Q_K_n = 81
+# Kök taraması için T aralığı (Q_K(T; F/V) = Q_K denkleminin kökleri)
+T_scan_min = 20.0     # °C
+T_scan_max = 250.0    # °C
+T_scan_n   = 4001
