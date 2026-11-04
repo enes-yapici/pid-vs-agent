@@ -1,0 +1,19 @@
+# Ortam / gizli bilgiler
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Claude Code yerel ayarları
+.claude/settings.local.json
+
+# İşletim sistemi / editör
+.DS_Store
+.vscode/
+.idea/
