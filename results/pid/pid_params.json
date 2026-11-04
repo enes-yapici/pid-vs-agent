@@ -1,0 +1,42 @@
+{
+  "Kc": 804.5676079912388,
+  "Ti": 0.08967038777082999,
+  "Td": 0.0,
+  "N": 10.0,
+  "Ts": 0.002777777777777778,
+  "Tt": null,
+  "family": "PI",
+  "design_point": "nominal",
+  "tc_over_theta": 2.0,
+  "tc": 0.026580487200864037,
+  "theta_eff": 0.013290243600432019,
+  "selection": "relative minimax max_point J/J_best_point (on-bound points excluded), normal class, train seeds only",
+  "minimax_points": [
+    "nominal",
+    "pay_250",
+    "pay_500",
+    "pay_1000",
+    "pay_1250",
+    "pay_1500"
+  ],
+  "excluded_points": [
+    "pay_0"
+  ],
+  "disturbance_class": "normal",
+  "train_seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009
+  ],
+  "worst_relative_J": 1.0662300136630651,
+  "worst_point": "pay_250",
+  "tuning_lambda": 10.0,
+  "units": "Kc: (kJ/sa)/°C, zamanlar: sa"
+}

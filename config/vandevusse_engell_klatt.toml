@@ -81,3 +81,73 @@ epsilons = [0.0, 0.5, 0.8]              # Aşama 1d: ısı geri kazanım oranı 
 production_factor = 1.0                 # P_ref = production_factor · P_nom
 n_starts = 6                            # SLSQP çoklu başlangıç sayısı
 active_tol = 1e-6                       # aktif kısıt / sınır toleransı (ölçeklenmiş)
+
+# ===========================================================================
+# Aşama 2 — PID ile T kontrolü (MV: Q_K; F/V çalışma noktasında sabit)
+# ===========================================================================
+[control]
+Ts          = 2.7777777777777778e-3   # sa (= 10 s) örnekleme süresi, ZOH
+dt_int      = 2.7777777777777778e-4   # sa (= 1 s) RK4 iç adımı
+duration    = 4.0                     # sa, koşu süresi
+noise_sigma = 0.1                     # °C, T ölçüm gürültüsü (Gauss)
+deriv_N     = 10.0                    # türev filtresi Td/N
+scenario_epsilon = 0.8                # temel senaryo ısı geri kazanımı
+eval_margins = [0.0, 250.0, 500.0, 1000.0, 1250.0, 1500.0]   # ayar + değerlendirme; Aşama 1d optimumları (ε = scenario_epsilon)
+extra_eval_margins = [1750.0, 2000.0]   # yalnızca değerlendirme (güvenli pay sınırını bulmak için; ayara girmez)
+# Ayar: SIMC, tasarım modeli nominal noktada; tek parametre τc/θ eğitim tohumlarında göreli minimax ile seçilir
+tc_ratios      = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0]
+tuning_lambda  = 10.0                 # °C; J = ort.|e| + λ · toplam doyum oranı
+
+[identification]
+# ±200 kJ/sa'de ΔT ≈ 0,56 °C (σ = 0,1) -> tek testten θ 0–90 s oynuyor; bu yüzden ±500 ve ortak uydurma.
+step     = 500.0      # kJ/sa, Q_K basamak genliği (± ; yalnızca Q_K sınırları izin veren yönler)
+duration = 0.5        # sa
+seeds    = [1000, 1001, 1002]   # gürültü tohumları (yalnızca eğitim kümesinden)
+
+[disturbances]
+# ---- "normal" sınıf (PID ayarı ve güvenli pay bununla belirlenir) ----
+# T0 sapması = clip(OU + basamak seviyesi, ±T0_envelope); basamaklar göreli: yeni = eski + U(−amp, amp),
+# seviye de ±T0_envelope içinde tutulur.
+T0_ou_sigma   = 0.5     # °C (durağan std)
+T0_ou_tau     = 0.5     # sa
+T0_step_rate  = 1.0     # 1/sa
+T0_step_amp   = 1.0     # °C (göreli basamak)
+T0_envelope   = 2.5     # °C, toplam zarf
+# cA0: göreli (oran); basamaklarda yeni seviye ~ U(−amp, amp)
+cA0_ou_sigma  = 0.01
+cA0_ou_tau    = 0.5     # sa
+cA0_step_rate = 0.5     # 1/sa
+cA0_step_amp  = 0.05
+# Normal soğutma kapasitesi dalgalanması: olaylarda κ ~ U(min, max); alt sınır = κ·Q_K_min
+kappa_rate       = 0.5                  # 1/sa
+kappa_dur_min    = 0.1666666666666667   # sa (10 dk)
+kappa_dur_max    = 0.5                  # sa (30 dk)
+kappa_normal_min = 0.7
+kappa_normal_max = 1.0
+# ---- "arıza" sınıfı: normal bozucular + koşu başına tam bir olay (türü eşit olasılıkla) ----
+fault_t_min = 0.5       # sa, olay başlangıcı ~ U(fault_t_min, fault_t_max)
+fault_t_max = 2.5       # sa (olay ve toparlanma koşu içinde kalsın)
+# soğutma kaybı: κ ~ U(0,1; 0,5)
+fault_cool_kappa_min = 0.1
+fault_cool_kappa_max = 0.5
+fault_cool_dur_min   = 0.1666666666666667   # sa (10 dk)
+fault_cool_dur_max   = 0.5                  # sa (30 dk)
+# ön ısıtıcı arızası: T0'da ani düşüş (normal T0'a eklenir, zarf sınırı uygulanmaz)
+fault_pre_drop_min = 3.0    # °C
+fault_pre_drop_max = 5.0    # °C
+fault_pre_dur_min  = 0.5    # sa (30 dk)
+fault_pre_dur_max  = 1.0    # sa (60 dk)
+
+[seeds]
+train_start = 1000
+n_train     = 10
+test_start  = 2000
+n_test      = 30
+
+[safety]
+# normal sınıf: başarı = maks.|e| ≤ max_abs_err VE (üst + alt) doyum ≤ max_sat_frac
+max_abs_err      = 1.0    # °C, gerçek T ile
+max_sat_frac     = 0.01   # üst + alt sınır toplam doyum oranı
+min_success_rate = 0.95   # güvenli pay: normal sınıf test koşularının en az bu kadarı başarılı
+# arıza sınıfı: başarı = maks.|e| ≤ fault_max_abs_err (doyum şartı yok, ayrıca raporlanır)
+fault_max_abs_err = 5.0   # °C

@@ -26,26 +26,35 @@ def rate_constants(T: float, p: ReactorParams) -> tuple[float, float, float]:
     return k1, k2, k3
 
 
-def rhs(t: float, x: np.ndarray, u: np.ndarray, p: ReactorParams) -> np.ndarray:
-    cA, cB, cC, cD, T, TK = x
-    F_V, Q_K = u
+def rhs_batch(x: np.ndarray, F_V, Q_K, T0, cA0, p: ReactorParams) -> np.ndarray:
+    """Toplu (vektörize) sağ taraf. x: (..., 6); F_V, Q_K, T0, cA0 skaler ya da (...,).
+
+    T0 ve cA0 açıkça verilir (bozucu girdileri); p.T0 / p.cA0 nominal değerlerdir.
+    """
+    x = np.asarray(x, float)
+    cA, cB, cC, cD, T, TK = np.moveaxis(x, -1, 0)
     k1, k2, k3 = rate_constants(T, p)
 
     r1 = k1 * cA
     r2 = k2 * cB
     r3 = k3 * cA**2
 
-    dcA = F_V * (p.cA0 - cA) - r1 - r3
+    dcA = F_V * (cA0 - cA) - r1 - r3
     dcB = -F_V * cB + r1 - r2
     dcC = -F_V * cC + r2
     dcD = -F_V * cD + 0.5 * r3
 
     q_wall = p.kw * p.AR * (TK - T)  # kJ/sa, cekette reaktöre geçen ısı
     dT = (
-        F_V * (p.T0 - T)
+        F_V * (T0 - T)
         - (r1 * p.dH_AB + r2 * p.dH_BC + r3 * p.dH_AD) / (p.rho * p.Cp)
         + q_wall / (p.rho * p.Cp * p.VR)
     )
     dTK = (Q_K - q_wall) / (p.mK * p.CPK)
 
-    return np.array([dcA, dcB, dcC, dcD, dT, dTK])
+    return np.stack([dcA, dcB, dcC, dcD, dT, dTK], axis=-1)
+
+
+def rhs(t: float, x: np.ndarray, u: np.ndarray, p: ReactorParams) -> np.ndarray:
+    """solve_ivp uyumlu sağ taraf; nominal besleme (p.T0, p.cA0) ile rhs_batch."""
+    return rhs_batch(x, u[0], u[1], p.T0, p.cA0, p)

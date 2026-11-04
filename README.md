@@ -2,7 +2,8 @@
 
 Van de Vusse ceketli CSTR'de (Engell-Klatt parametreleri) PID ile yapay zekâ ajanı destekli kontrolün enerji verimliliği açısından karşılaştırılması.
 
-**Aşama 1:** reaktör modeli ve açık çevrim doğrulaması.
+**Aşama 1:** reaktör modeli, kararlı durum haritaları ve enerji optimizasyonu.
+**Aşama 2:** PID ile T kontrolü, bozucu senaryoları ve güvenli payın ölçülmesi.
 
 - Durumlar: cA, cB, cC, cD [mol/L], T, TK [°C]
 - Girdiler: F/V [1/sa], Q̇K [kJ/sa]
@@ -38,6 +39,74 @@ Varsayımlar:
 - Ön ısıtmanın bedeli, kaynağından bağımsız olarak ceket ısısıyla aynı ağırlıkta sayılır.
 - Soğutma ortamının pompalanması, karıştırma gücü ve B'yi tepkimeye girmemiş A'dan ayırmanın maliyeti hiçbir aşamada hesaba katılmaz.
 - Isıtma (Q̇K > 0) girdi sınırları gereği yasaktır.
+
+## Aşama 2 — PID ile sıcaklık kontrolü
+
+```bash
+python scripts/run_pid_identify.py   # basamak testleri + FOPDT/SOPDT, tüm noktalar   -> results/pid/
+python scripts/run_pid_diagnose.py   # bozucu kanal tanısı (eğitim tohumları)          -> results/pid/diagnosis/
+python scripts/run_pid_tune.py       # tek PID ayarı (eğitim tohumları)                 -> results/pid/pid_params.json
+python scripts/run_pid_eval.py       # test tohumları, güvenli pay                      -> results/pid/eval/
+```
+
+Betikler bu sırayla çalıştırılmalı: `run_pid_tune.py` için `design_model.json`, `run_pid_eval.py` için `pid_params.json` gerekir.
+
+**Döngü:**
+- T, Q̇K ile kontrol edilir; F/V çalışma noktasında sabit tutulur.
+- Ayrık PID: örnekleme süresi Ts = 10 s, ölçümler arasında Q̇K sabit (sıfır dereceli tutucu).
+- Türev terimi ölçüm üzerinden ve Td/N filtresiyle hesaplanır. Seçilen ayar sonunda PI olduğu için türev terimi kullanılmıyor.
+- Anti-windup geri hesaplamayla yapılır (Tt = Ti).
+- Q̇K sınırları: üstte 0, altta κ(t)·Q̇K_min.
+- T ölçümünde σ = 0,1 °C Gauss gürültüsü var.
+- Benzetim 1 s adımlı RK4 ile yapılıyor; LSODA ile karşılaştırıldığında fark < 10⁻⁶.
+
+**Tanılama:**
+- Q̇K'ya ±500 kJ/sa'lik basamaklar verildi; 3 eğitim tohumu ve iki yönün verisine ortak uydurma yapıldı.
+- Plandaki ±200 kJ/sa'lik basamakta sinyal/gürültü oranı yetersizdi.
+- Nominalde FOPDT: K = 2,80·10⁻³ °C/(kJ/sa), τ = 323 s, θ = 43 s.
+- Nominalde SOPDT: τ1 = 306 s, τ2 = 51 s, θ ≈ 0.
+- Aşama 1d optimumlarının kazancı nominalden %17–22 düşük.
+
+**Ayar:**
+- Tek bir PID kullanılıyor ve Aşama 3'teki ajan da aynı PID'i kullanacak.
+- SIMC kuralları, nominal tasarım modeliyle uygulandı. Tek ayar parametresi τc/θ, yalnızca eğitim tohumlarıyla ve normal sınıfta seçildi.
+- Ölçüt: J = ort.|e| + λ·(üst + alt doyum oranı).
+- Seçim kuralı göreli minimax: J / (o noktadaki en iyi J) oranının en kötüsü küçültülür.
+- Düz minimax, en küçük paylı noktanın doyumunu azaltmak için PID'i giderek yavaşlatıyordu; bu yüzden göreli kural kullanıldı.
+- Kararlı durumda Q̇K'nın tam sınırda olduğu nokta (pay_0) minimax'a dahil edilmedi.
+- Sonuç: SIMC-PI, τc/θ = 2, Kc = 805 (kJ/sa)/°C, Ti = 323 s.
+- SOPDT-PID ailesi elendi: θ ≈ 0 olduğu için kazançlar aşırı yüksek çıkıyordu (Kc ~10⁴).
+
+**Bozucu sınıfları** (TOML: `[disturbances]`; tohumlu ve kanallar birbirinden bağımsız akışlarla üretiliyor):
+- **normal:**
+  - T0: OU (σ = 0,5 °C) + göreli basamaklar (yeni seviye = eski + U(−1, 1) °C); toplam zarf ±2,5 °C ile sınırlı.
+  - cA0: OU (%1) + basamaklar (±%5).
+  - κ: dalgalanma aralığı [0,7; 1,0].
+- **arıza:** Normal bozuculara ek olarak her koşuda tek bir olay. Olay türü eşit olasılıkla seçilir:
+  - Soğutma kaybı: κ ∈ [0,1; 0,5], 10–30 dk.
+  - Ön ısıtıcı arızası: T0'da 3–5 °C ani düşüş, 30–60 dk.
+- **Tohumlar:** eğitim 1000–1009, test 2000–2029; iki küme birbiriyle kesişmiyor.
+
+**Başarı ölçütleri:**
+- Normal sınıf: maks |e| ≤ 1 °C ve toplam doyum ≤ %1. Test başarısı ≥ %95 olan nokta güvenli sayılır.
+- Arıza sınıfı: maks |e| ≤ 5 °C.
+
+**Sonuçlar** (test tohumları, ε = 0,8):
+- **Güvenli noktalar:** nominal (%97), pay_1500 (%97), pay_1750 ve pay_2000 (%100).
+- **Güvenli olmayanlar:** pay_1250 (%87) ve pay_1000 (%73). Güvenli pay sınırı 1250 ile 1500 arasında.
+- **Başarısızlık nedeni:** Normal sınıftaki başarısızlıkların hepsi üst sınırda (Q̇K = 0) doyumdan geliyor.
+- **Belirleyici büyüklük:** Payın kendisi değil, T0 cinsinden payı `−Q̇K0 / (ρ·Cp·VR·F/V)`.
+  - Bu, payın beslemedeki kaç °C'lik düşüşü karşılayabileceğini gösterir.
+  - Güvenli eşik yaklaşık 2,8 °C, yani T0 zarfının biraz üstü.
+  - Nominal noktanın (F/V = 14,19) pay_1250'den daha güvenli çıkması bununla açıklanıyor.
+- **Enerji:** En küçük güvenli optimum pay_1500'ün enerjisi E = 52,2 kJ/mol B, nominalinki 51,0.
+  - Yani güvenlik payı istendiğinde Aşama 1d'nin enerji avantajı kayboluyor.
+  - Buna karşılık üretim %31 daha yüksek.
+- **Arıza sınıfı:**
+  - Soğutma kaybı: her noktada %100 başarı.
+  - Ön ısıtıcı arızası: pay ≤ 500'de başarısız; pay ≥ 1000'de ve nominalde %100.
+  - Büyük paylarda soğutma kaybı alt sınır doyumunu artırıyor: pay_2000'de %2,1.
+- **İstatistik:** 30 test tohumuyla 29/30 başarının %95 Wilson güven aralığı [0,83; 0,99].
 
 ## API anahtarı (.env)
 

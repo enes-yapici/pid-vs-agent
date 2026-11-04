@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Chemical-engineering portfolio project: compare PID control vs. AI-agent-assisted control of a jacketed Van de Vusse CSTR (Engell-Klatt parameter set, Klatt & Engell 1998) in terms of energy efficiency. Phase 1 (reactor model + open-loop validation) is done; PID and agent controllers come next. The user communicates in Turkish; code comments, plot labels and console output are in Turkish.
+Chemical-engineering portfolio project: compare PID control vs. AI-agent-assisted control of a jacketed Van de Vusse CSTR (Engell-Klatt parameter set, Klatt & Engell 1998) in terms of energy efficiency. Phase 1 (model, steady-state maps, energy optimum) and phase 2 (PID with disturbance scenarios and safe-margin evaluation) are done. Phase 3 is the AI agent, which must reuse the same PID (`results/pid/pid_params.json`). The user communicates in Turkish; code comments, plot labels and console output are in Turkish.
 
 ## Commands
 
@@ -14,6 +14,10 @@ python scripts/run_open_loop.py                # both open-loop experiments -> r
 python scripts/run_steady_state_map.py         # phase 1b steady-state maps -> results/steady_state_map/ (~3 s)
 python scripts/run_energy_opt.py               # phase 1c constrained energy optimum (jacket only, kept as record) -> results/energy_opt/
 python scripts/run_energy_opt_preheat.py       # phase 1d: same with feed preheating, ε sweep -> results/energy_opt_preheat/ (~5 s)
+python scripts/run_pid_identify.py             # phase 2a: step tests + FOPDT/SOPDT fits at all points -> results/pid/design_model.json (~5 s)
+python scripts/run_pid_diagnose.py             # phase 2: per-channel disturbance diagnosis, train seeds (~1 min)
+python scripts/run_pid_tune.py                 # phase 2b: single PID, relative minimax on train seeds -> results/pid/pid_params.json (~80 s)
+python scripts/run_pid_eval.py                 # phase 2c: test seeds, normal + fault classes, safe margin (~20 s)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -54,6 +58,25 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
     - `curve_check` is valid only when the margin constraint is active. `grid_check` is the general brute-force check.
   - Energy assumptions are documented in the README.
 
+- **Phase 2 modules** (`closed_loop`, `pid`, `disturbances`, `identification`, `metrics`, `scenario`):
+  - `model.rhs_batch(x, F_V, Q_K, T0, cA0, p)` is the vectorized RHS with explicit disturbance inputs. `rhs` delegates to it, so a single source of truth is kept.
+  - `closed_loop.simulate_sampled` runs a batch of seeds at once. It uses ZOH at Ts = 10 s with fixed-step RK4 at dt_int = 1 s, which agrees with LSODA to < 1e-6.
+  - The controller callback is `(k, y_meas, u_lo, u_hi) -> (u, v)`, where v is the unsaturated request.
+  - Saturation is counted from v, not u.
+  - **This callback is the hook for the phase 3 agent.**
+  - `DiscretePID` uses positional ideal form with derivative on measurement, back-calculation anti-windup and bumpless `reset`.
+  - `PIDParams.to_json` / `from_json` persist the tuned controller.
+  - `disturbances.generate(seed, …, disturbance_class, channels)` takes `disturbance_class` ∈ {"none", "normal", "fault"}.
+    - `SeedSequence(seed).spawn(5)` gives fixed streams: T0, cA0, κ_normal, noise and fault.
+    - Every channel is always generated and then masked. Single-channel runs therefore share realizations with full runs, and a test checks this.
+    - Adding a channel must take a new spawn index; never reorder the existing ones.
+  - `metrics.run_metrics(…, disturbance_class)` uses class-specific success.
+    - Normal: max|e| ≤ 1 °C and upper + lower saturation ≤ 1 %.
+    - Fault: max|e| ≤ 5 °C.
+  - `scenario.operating_points(cfg, include_extra)` returns nominal plus the phase 1d optima at ε = `scenario_epsilon`. It recomputes them with `solve_energy_opt`, not from CSV.
+    - `extra_eval_margins` are evaluation-only and are not used in tuning.
+  - **Seed discipline:** identification and tuning use train seeds only (1000–1009), evaluation uses test seeds only (2000–2029). Assertions enforce this.
+
 ## Validated facts (nominal F/V = 14.19 1/h, Q̇K = −1113.5 kJ/h, T0 = 104.9 °C)
 
 - The only steady state is cA = 2.1402, cB = 1.0903, cC = 1.1323, cD = 0.3686, T = 114.19 °C, TK = 112.91 °C, and it is stable.
@@ -73,3 +96,11 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - The optimum sits at F/V ≈ 16–18.5 and T ≈ 114.3–116.7 °C, close to the max-cB region. Conversion is 0.53–0.57, against 0.58 at nominal.
   - For margin 0, the optimum is the same point for every ε: (17.27, 116.74), the max-cB point on Q̇K = 0.
   - Savings against nominal are small, 1.4–7.8 kJ/mol B. Preheating makes up 89–100 % of E, so the nominal point is already near-optimal.
+- Phase 2 (PID, ε = 0.8):
+  - The loop's time constants are 31–264 s. The true T/Q̇K response is SOPDT-like with θ ≈ 0, which makes SIMC-PID from the SOPDT model far too aggressive. SIMC-PI from the FOPDT model wins.
+  - Tuned controller: PI with τc/θ = 2, Kc = 805 (kJ/h)/°C and Ti = 323 s.
+  - Plain minimax over points is degenerate. The smallest-margin point keeps pushing toward ever slower tuning, so relative minimax is used and on-bound points (margin 0) are excluded.
+  - Normal-class failures are all upper-bound (Q̇K = 0) saturation.
+  - Safety is governed by the margin in T0 units, −Q̇K0/(ρ·Cp·VR·F/V). The threshold is about 2.8 °C, against a T0 envelope of ±2.5 °C.
+  - Safe points on test seeds: nominal (97 %), pay_1500 (97 %), pay_1750 and pay_2000 (100 %). pay_1250 reaches 87 %.
+  - Safe pay_1500 has E = 52.2 kJ/mol B against 51.0 at nominal, but 31 % higher production.
