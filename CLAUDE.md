@@ -12,7 +12,8 @@ Chemical-engineering portfolio project: compare PID control vs. AI-agent-assiste
 source .venv/bin/activate                      # Python 3.13 venv (numpy, scipy, matplotlib, pytest)
 python scripts/run_open_loop.py                # both open-loop experiments -> results/open_loop/*.csv, *.png; exit 1 if validation fails
 python scripts/run_steady_state_map.py         # phase 1b steady-state maps -> results/steady_state_map/ (~3 s)
-python scripts/run_energy_opt.py               # phase 1c constrained energy optimum -> results/energy_opt/; exit 1 if brute-force checks disagree
+python scripts/run_energy_opt.py               # phase 1c constrained energy optimum (jacket only, kept as record) -> results/energy_opt/
+python scripts/run_energy_opt_preheat.py       # phase 1d: same with feed preheating, ε sweep -> results/energy_opt_preheat/ (~5 s)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -47,7 +48,11 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - The solver is multi-start SLSQP in scaled variables.
   - With finite-difference gradients, SLSQP routinely stops with "Positive directional derivative for linesearch" even at the true optimum. A run is therefore accepted on constraint feasibility, not on `res.success`, and correctness is checked by `curve_check` (exact 1D search along Q̇K = −margin) and `grid_check` (2D brute force).
   - For margin = 0, E* = 0 and the optimum is not unique. A lexicographic tie-break then picks the point with maximum P on Q̇K = 0.
-  - Energy assumptions (no feed preheating) are documented in the README.
+  - Phase 1d adds feed preheating through `EnergyModel(T_amb, epsilon, include_preheat)`.
+    - Q_pre = F·ρ·Cp·(T0−T_amb)·(1−ε), and E = (Q_pre + |Q̇K|)/P. Because Q_pre/P = w/cB, the preheat term does not depend on F/V.
+    - Passing `energy=None` (or `include_preheat=False`) reproduces phase 1c exactly. `run_energy_opt.py` relies on this, and so does a test.
+    - `curve_check` is valid only when the margin constraint is active. `grid_check` is the general brute-force check.
+  - Energy assumptions are documented in the README.
 
 ## Validated facts (nominal F/V = 14.19 1/h, Q̇K = −1113.5 kJ/h, T0 = 104.9 °C)
 
@@ -63,3 +68,8 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - E* ≈ 0.78, 1.57 and 3.19 kJ/mol B for margins 250, 500 and 1000, against 7.20 at the nominal point.
   - The price is conversion dropping from 0.58 to about 0.37, and yield from 0.214 to about 0.18.
   - The result depends on excluding feed preheating, which would add about 226 kJ/mol B at nominal and about 258 at F/V = 35, reversing the ranking.
+- Phase 1d (preheat included, T_amb = 20 °C, ε ∈ {0, 0.5, 0.8}):
+  - Only Q̇K = −margin is active. The F/V upper bound and the production constraint are inactive, with P ≈ 1.1–1.3·P_nom.
+  - The optimum sits at F/V ≈ 16–18.5 and T ≈ 114.3–116.7 °C, close to the max-cB region. Conversion is 0.53–0.57, against 0.58 at nominal.
+  - For margin 0, the optimum is the same point for every ε: (17.27, 116.74), the max-cB point on Q̇K = 0.
+  - Savings against nominal are small, 1.4–7.8 kJ/mol B. Preheating makes up 89–100 % of E, so the nominal point is already near-optimal.

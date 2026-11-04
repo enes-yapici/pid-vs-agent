@@ -68,10 +68,16 @@ T_scan_min = 20.0     # °C
 T_scan_max = 250.0    # °C
 T_scan_n   = 4001
 
+[energy]
+# Aşama 1d: besleme ön ısıtması  Q_pre = F·ρ·Cp·(T0 − T_amb)·(1 − epsilon),  F = F/V·VR
+T_amb   = 20.0        # °C, besleme giriş (ortam) sıcaklığı
+epsilon = 0.0         # varsayılan ısı geri kazanım oranı [0, 1]
+
 [energy_opt]
 # min |Q_K| / P   s.t.  P = F/V·VR·cB ≥ production_factor · P_nom,  Q_K ≤ −pay,  Q_K ≥ Q_K_min
 # Karar değişkenleri (F/V, T); sınırlar: [limits] F/V ve [steady_map] T aralığı.
 margins = [0.0, 250.0, 500.0, 1000.0]   # kJ/sa
+epsilons = [0.0, 0.5, 0.8]              # Aşama 1d: ısı geri kazanım oranı taraması
 production_factor = 1.0                 # P_ref = production_factor · P_nom
 n_starts = 6                            # SLSQP çoklu başlangıç sayısı
 active_tol = 1e-6                       # aktif kısıt / sınır toleransı (ölçeklenmiş)

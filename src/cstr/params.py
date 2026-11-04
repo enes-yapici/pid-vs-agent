@@ -78,8 +78,15 @@ class MapSettings:
 
 
 @dataclass(frozen=True)
+class EnergySettings:
+    T_amb: float
+    epsilon: float
+
+
+@dataclass(frozen=True)
 class EnergyOptSettings:
     margins: tuple[float, ...]
+    epsilons: tuple[float, ...]
     production_factor: float
     n_starts: int
     active_tol: float
@@ -92,6 +99,7 @@ class Config:
     sim: SimSettings
     limits: Limits
     steady_map: MapSettings
+    energy: EnergySettings
     energy_opt: EnergyOptSettings
 
 
@@ -107,7 +115,10 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
         sim=SimSettings(**raw["simulation"]),
         limits=Limits(**raw["limits"]),
         steady_map=MapSettings(**raw["steady_map"]),
-        energy_opt=EnergyOptSettings(
-            **{**raw["energy_opt"], "margins": tuple(raw["energy_opt"]["margins"])}
-        ),
+        energy=EnergySettings(**raw["energy"]),
+        energy_opt=EnergyOptSettings(**{
+            **raw["energy_opt"],
+            "margins": tuple(raw["energy_opt"]["margins"]),
+            "epsilons": tuple(raw["energy_opt"]["epsilons"]),
+        }),
     )
