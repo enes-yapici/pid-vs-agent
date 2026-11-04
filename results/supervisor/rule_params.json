@@ -1,0 +1,38 @@
+{
+  "target_C": 1.0,
+  "hyst_C": 0.2,
+  "boost_C": 0.5,
+  "feasible": true,
+  "margin_guard_C": 1.5,
+  "selection": "min E s.t. success ≥ 0.95 and mean P ≥ P_nom (train seeds, normal class)",
+  "train_seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009
+  ],
+  "train_metrics": {
+    "target_C": 1.0,
+    "hyst_C": 0.2,
+    "success_rate": 1.0,
+    "E_mean": 47.81282670258135,
+    "P_mean": 169.6380860201685,
+    "P_runs_below_nom": 0,
+    "max_err_max": 0.6920883593474372,
+    "sat_hi": 0.0008333333333333333,
+    "sat_lo": 0.0,
+    "decisions": 74.1,
+    "overrides": 0.5,
+    "waived": 0.0,
+    "n_T_sp_changes": 52.7,
+    "n_F_V_changes": 43.1,
+    "TV_T_sp": 12.146899565093733,
+    "TV_F_V": 25.54166666666663
+  }
+}

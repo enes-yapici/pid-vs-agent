@@ -151,3 +151,49 @@ max_sat_frac     = 0.01   # üst + alt sınır toplam doyum oranı
 min_success_rate = 0.95   # güvenli pay: normal sınıf test koşularının en az bu kadarı başarılı
 # arıza sınıfı: başarı = maks.|e| ≤ fault_max_abs_err (doyum şartı yok, ayrıca raporlanır)
 fault_max_abs_err = 5.0   # °C
+
+# ===========================================================================
+# Aşama 3 — denetleyici katman (PID'in üstünde; T_sp ve F/V'yi ayarlar)
+# ===========================================================================
+[supervisor]
+period      = 0.1666666666666667   # sa (10 dk) periyodik karar aralığı
+cooldown    = 0.0333333333333333   # sa (2 dk) olay tetiklemeli kararlar arası en kısa süre
+win_short   = 0.0333333333333333   # sa (2 dk)  trend pencereleri
+win_mid     = 0.1666666666666667   # sa (10 dk)
+win_long    = 0.5                  # sa (30 dk)
+meas_sigma_TK = 0.1                # °C, TK ölçüm gürültüsü
+meas_sigma_T0 = 0.1                # °C, T0 ölçüm gürültüsü
+# Olay tetikleyicileri (kısa pencere üzerinden). margin_low ve sat_long aynı zamanda "güvenlik tetikleyicisi"dir:
+# aktifken üretim koruması (P̂ ≥ P_nom) askıya alınabilir ve bu kayda geçer.
+trig_margin_C = 1.5     # °C, gözlenen pay = −ort(Q̇K) / (ρ·Cp·VR·F/V) bunun altına düşerse (= margin_guard_C)
+trig_sat_frac = 0.2     # kısa pencerede doyum (üst veya alt) oranı bunun üstündeyse
+trig_err      = 0.5     # °C, |ort(T_ölçülen − T_sp)| bunun üstündeyse
+trig_T0_jump  = 1.0     # °C, ardışık iki kısa pencere arasında ort(T0) değişimi bunun üstündeyse
+# °C-pay rayı: nominal T0 ve cA0'da, pay_°C ≥ c ve P ≥ P_nom altında E'yi en küçük yapan (F/V, T) noktaları
+rail_c_min  = 0.0
+rail_c_max  = 5.0
+rail_c_step = 0.1
+n_candidates = 9        # gözleme giren aday sayısı (raydan eşit aralıklı)
+
+[safety_layer]
+F_V_min  = 8.0          # 1/sa (arızada kısma alanı)
+F_V_max  = 20.0
+T_sp_min = 111.0        # °C
+T_sp_max = 117.0
+rate_T_sp = 12.0        # °C/sa  (= 0,2 °C/dk)
+rate_F_V  = 30.0        # (1/sa)/sa (= 0,5 (1/sa)/dk)
+margin_guard_C = 1.5    # °C, önerinin ölçülen T0'daki tahmini kararlı durum payı en az bu kadar olmalı (her zaman)
+production_guard = true # P̂ ≥ P_nom; güvenlik tetikleyicisi aktifken askıya alınabilir (kayda geçer)
+grid_dF_V  = 0.25       # izdüşüm ızgarası
+grid_dT_sp = 0.1
+T_window_min = 110.0    # °C, T'nin işletme penceresi (rapor metriği)
+T_window_max = 118.0
+
+[rules]
+# Kural tabanlı denetleyici: ölçülen T0'da hedef pay (°C) için raydan nokta seç; bant ve histerezis.
+# Parametreler YALNIZCA eğitim tohumlarında (normal sınıf) seçilir.
+target_C = [0.8, 1.0, 1.2, 1.5, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2]   # her koruma eşiğinin (1,0–2,5) altına iner;
+                                                            # eşiğin altındaki hedeflerde koruma bağlayıcıdır
+guard_sensitivity = [1.0, 1.5, 2.0, 2.5]   # margin_guard_C duyarlılık analizi (tetikleyici eşiği de izler)
+hyst_C   = [0.2, 0.5]
+boost_C  = 0.5          # güvenlik tetikleyicisi aktifken hedefe eklenen pay

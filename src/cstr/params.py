@@ -166,6 +166,49 @@ class SafetySettings:
 
 
 @dataclass(frozen=True)
+class SupervisorSettings:
+    period: float
+    cooldown: float
+    win_short: float
+    win_mid: float
+    win_long: float
+    meas_sigma_TK: float
+    meas_sigma_T0: float
+    trig_margin_C: float
+    trig_sat_frac: float
+    trig_err: float
+    trig_T0_jump: float
+    rail_c_min: float
+    rail_c_max: float
+    rail_c_step: float
+    n_candidates: int
+
+
+@dataclass(frozen=True)
+class SafetyLayerSettings:
+    F_V_min: float
+    F_V_max: float
+    T_sp_min: float
+    T_sp_max: float
+    rate_T_sp: float
+    rate_F_V: float
+    margin_guard_C: float
+    production_guard: bool
+    grid_dF_V: float
+    grid_dT_sp: float
+    T_window_min: float
+    T_window_max: float
+
+
+@dataclass(frozen=True)
+class RuleSettings:
+    target_C: tuple[float, ...]
+    hyst_C: tuple[float, ...]
+    boost_C: float
+    guard_sensitivity: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class Config:
     reactor: ReactorParams
     nominal: Nominal
@@ -179,6 +222,9 @@ class Config:
     disturbances: DisturbanceSettings
     seeds: SeedSettings
     safety: SafetySettings
+    supervisor: SupervisorSettings
+    safety_layer: SafetyLayerSettings
+    rules: RuleSettings
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
@@ -210,4 +256,9 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
         disturbances=DisturbanceSettings(**raw["disturbances"]),
         seeds=SeedSettings(**raw["seeds"]),
         safety=SafetySettings(**raw["safety"]),
+        supervisor=SupervisorSettings(**raw["supervisor"]),
+        safety_layer=SafetyLayerSettings(**raw["safety_layer"]),
+        rules=RuleSettings(target_C=tuple(raw["rules"]["target_C"]), hyst_C=tuple(raw["rules"]["hyst_C"]),
+                           boost_C=raw["rules"]["boost_C"],
+                           guard_sensitivity=tuple(raw["rules"]["guard_sensitivity"])),
     )

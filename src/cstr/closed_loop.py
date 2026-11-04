@@ -47,6 +47,9 @@ class SimBatch:
     seeds: list
     op: OperatingPointSpec
     faults: list = None          # profil başına arıza bilgisi ({} = arıza yok)
+    F_V_t: np.ndarray | None = None    # (n, N) zamanla değişen F/V (denetleyicili koşular); None -> op.F_V sabit
+    T_sp_t: np.ndarray | None = None   # (n, N) zamanla değişen T_sp; None -> op.T_sp sabit
+    extras: list | None = None         # koşu başına ek metrikler (denetleyici sayaçları vb.)
 
 
 def rk4_step(x, h, F_V, Q_K, T0, cA0, p):
@@ -58,7 +61,8 @@ def rk4_step(x, h, F_V, Q_K, T0, cA0, p):
     return x + (h / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
 
 
-Controller = Callable[[int, np.ndarray, np.ndarray, float], tuple[np.ndarray, np.ndarray]]
+Controller = Callable[[int, np.ndarray, np.ndarray, float], tuple]
+# Dönüş: (u, v) — F/V ve T_sp sabit (op değerleri) — ya da (u, v, F_V, T_sp) — örnek başına (n,) diziler.
 
 
 def simulate_sampled(op: OperatingPointSpec, profiles: list[DisturbanceProfile], controller: Controller,
@@ -71,17 +75,28 @@ def simulate_sampled(op: OperatingPointSpec, profiles: list[DisturbanceProfile],
     X = np.empty((n, N + 1, 6))
     X[:, 0] = x
     U, V, Y = (np.empty((n, N)) for _ in range(3))
+    FV_t = TS_t = None
     u_lo_all = d["kappa"] * limits.Q_K_min
     for k in range(N):
         y = x[:, 4] + d["noise"][:, k]
-        u, v = controller(k, y, u_lo_all[:, k], limits.Q_K_max)
+        if getattr(controller, "wants_state", False):
+            out = controller(k, y, u_lo_all[:, k], limits.Q_K_max, x)
+        else:
+            out = controller(k, y, u_lo_all[:, k], limits.Q_K_max)
+        if len(out) == 2:
+            (u, v), F_V = out, op.F_V
+        else:
+            u, v, F_V, T_sp = out
+            if FV_t is None:
+                FV_t, TS_t = np.empty((n, N)), np.empty((n, N))
+            FV_t[:, k], TS_t[:, k] = F_V, T_sp
         U[:, k], V[:, k], Y[:, k] = u, v, y
         for _ in range(n_sub):
-            x = rk4_step(x, h, op.F_V, u, d["T0"][:, k], d["cA0"][:, k], p)
+            x = rk4_step(x, h, F_V, u, d["T0"][:, k], d["cA0"][:, k], p)
         X[:, k + 1] = x
     return SimBatch(np.arange(N + 1) * Ts, X, U, V, Y, u_lo_all, limits.Q_K_max,
                     d["T0"], d["cA0"], d["kappa"], [pr.seed for pr in profiles], op,
-                    [pr.fault for pr in profiles])
+                    [pr.fault for pr in profiles], FV_t, TS_t)
 
 
 def run_pid(op: OperatingPointSpec, pid_params: PIDParams, profiles: list[DisturbanceProfile],

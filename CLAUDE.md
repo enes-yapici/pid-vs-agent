@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Chemical-engineering portfolio project: compare PID control vs. AI-agent-assisted control of a jacketed Van de Vusse CSTR (Engell-Klatt parameter set, Klatt & Engell 1998) in terms of energy efficiency. Phase 1 (model, steady-state maps, energy optimum) and phase 2 (PID with disturbance scenarios and safe-margin evaluation) are done. Phase 3 is the AI agent, which must reuse the same PID (`results/pid/pid_params.json`). The user communicates in Turkish; code comments, plot labels and console output are in Turkish.
+Chemical-engineering portfolio project: compare PID control vs. AI-agent-assisted control of a jacketed Van de Vusse CSTR (Engell-Klatt parameter set, Klatt & Engell 1998) in terms of energy efficiency. Phase 1 (model, steady-state maps, energy optimum) and phase 2 (PID with disturbance scenarios and safe-margin evaluation) are done. Phase 3a (supervisory layer + rule-based supervisor) is done. Phase 3b is the LLM agent, which must reuse the same PID (`results/pid/pid_params.json`) and the same supervisory layer. The user communicates in Turkish; code comments, plot labels and console output are in Turkish.
 
 ## Commands
 
@@ -18,6 +18,9 @@ python scripts/run_pid_identify.py             # phase 2a: step tests + FOPDT/SO
 python scripts/run_pid_diagnose.py             # phase 2: per-channel disturbance diagnosis, train seeds (~1 min)
 python scripts/run_pid_tune.py                 # phase 2b: single PID, relative minimax on train seeds -> results/pid/pid_params.json (~80 s)
 python scripts/run_pid_eval.py                 # phase 2c: test seeds, normal + fault classes, safe margin (~20 s)
+python scripts/run_supervisor_tune_rules.py    # phase 3a: rule supervisor grid on train seeds -> results/supervisor/rule_params.json (~25 s)
+python scripts/run_supervisor_eval.py          # phase 3a: none / hold / rule on test seeds, paired CIs -> results/supervisor/eval_test/ (~10 s)
+python scripts/run_supervisor_guard_sensitivity.py  # margin_guard_C sweep: re-tune (train) + test per guard (~2 min)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -77,6 +80,24 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
     - `extra_eval_margins` are evaluation-only and are not used in tuning.
   - **Seed discipline:** identification and tuning use train seeds only (1000–1009), evaluation uses test seeds only (2000–2029). Assertions enforce this.
 
+- **Phase 3 supervisory layer** (`cstr.supervisor`):
+  - Pipeline: supervisor → `SafetyLayer` → `Ramp` (rate limits) → PID (unchanged) → plant.
+  - `run_supervised(op, pid, profiles, cfg, supervisor, predictor, safety, cls, log_dir)` drives the loop. With `supervisor=None` it is exactly phase 2 `run_pid`, which is the "fixed PID" baseline.
+  - Supervisors implement `decide(obs) -> Decision | None`. They may override `decide_batch` for parallel API calls.
+  - **Observation:**
+    - Contains only measurable quantities: measured T, TK, T0 (TK and T0 use their own noise streams, indices 5 and 6), applied Q̇K, F/V, T_sp, PID saturation flags, trends and model-based predictions.
+    - `FORBIDDEN_KEYS` (cA0, κ, concentrations, seed, fault) must never appear in it, and neither may time or seed fields. A test enforces this.
+  - **Predictor:**
+    - Uses steady states with nominal cA0.
+    - Key identity: margin_°C(T0) = margin_°C,nom + (T0 − T0_nom), where margin_°C = −Q̇K/(ρ·Cp·VR·F/V).
+    - The rail consists of the E-optimal points for each margin_°C, not the phase 1d kJ/h optima. At 2.8 °C it coincides with the nominal point.
+  - **SafetyLayer:** applies bounds, then a margin guard (always on), then a production guard P̂ ≥ P_nom. The production guard is waived only while a safety trigger is active (margin_low or sat_long), and every waiver is logged. Proposals that fail a guard are projected to the nearest admissible grid point.
+  - **Varying F/V and T_sp:** `SimBatch.F_V_t` and `T_sp_t` carry time-varying values, and metrics then use flow-weighted integrals. With constant values the old code path runs unchanged.
+  - **Movement metrics:** `n_T_sp_changes`, `n_F_V_changes`, and `TV_T_sp` / `TV_F_V` (total absolute variation of the applied values).
+- **Log policy (rule):**
+  - Rule and hold logs are deterministic and reproducible, so they are gitignored.
+  - **LLM logs are not reproducible. Never gitignore them; always write them compressed (`compress_logs=True` → `.jsonl.gz`) and commit them.** The same applies to the LLM `ResponseCache`.
+
 ## Validated facts (nominal F/V = 14.19 1/h, Q̇K = −1113.5 kJ/h, T0 = 104.9 °C)
 
 - The only steady state is cA = 2.1402, cB = 1.0903, cC = 1.1323, cD = 0.3686, T = 114.19 °C, TK = 112.91 °C, and it is stable.
@@ -104,3 +125,9 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - Safety is governed by the margin in T0 units, −Q̇K0/(ρ·Cp·VR·F/V). The threshold is about 2.8 °C, against a T0 envelope of ±2.5 °C.
   - Safe points on test seeds: nominal (97 %), pay_1500 (97 %), pay_1750 and pay_2000 (100 %). pay_1250 reaches 87 %.
   - Safe pay_1500 has E = 52.2 kJ/mol B against 51.0 at nominal, but 31 % higher production.
+- Phase 3a (test seeds, ε = 0.8, rule supervisor re-tuned on train seeds):
+  - margin_guard_C = 1.5 (current config), rule target 1.0: success 93 % (2/30, both from saturation), ΔE = −2.96 [−3.49, −2.41], P +16.5.
+  - margin_guard_C = 2.0: 100 % success, ΔE −1.79 [−2.34, −1.23].
+  - margin_guard_C = 2.5: ΔE −0.53, with a CI that includes 0.
+  - Ten train seeds cannot resolve failure rates of about 5 %: every rule candidate scores 100 % on train, so selection simply picks the most aggressive one. Choosing the guard from test results would leak the test set; use separate validation seeds.
+  - The rule supervisor is busy: about 65 decisions and about 45 T_sp and 40 F/V target changes per run. Expect a similar event rate when estimating LLM call counts.

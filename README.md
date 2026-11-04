@@ -4,6 +4,7 @@ Van de Vusse ceketli CSTR'de (Engell-Klatt parametreleri) PID ile yapay zekâ aj
 
 **Aşama 1:** reaktör modeli, kararlı durum haritaları ve enerji optimizasyonu.
 **Aşama 2:** PID ile T kontrolü, bozucu senaryoları ve güvenli payın ölçülmesi.
+**Aşama 3a:** PID'in üstünde denetleyici katmanı (güvenlik katmanı, kayıt sistemi) ve kural tabanlı denetleyici.
 
 - Durumlar: cA, cB, cC, cD [mol/L], T, TK [°C]
 - Girdiler: F/V [1/sa], Q̇K [kJ/sa]
@@ -107,6 +108,60 @@ Betikler bu sırayla çalıştırılmalı: `run_pid_tune.py` için `design_model
   - Ön ısıtıcı arızası: pay ≤ 500'de başarısız; pay ≥ 1000'de ve nominalde %100.
   - Büyük paylarda soğutma kaybı alt sınır doyumunu artırıyor: pay_2000'de %2,1.
 - **İstatistik:** 30 test tohumuyla 29/30 başarının %95 Wilson güven aralığı [0,83; 0,99].
+
+## Aşama 3a — denetleyici katmanı ve kural tabanlı denetleyici
+
+```bash
+python scripts/run_supervisor_tune_rules.py         # kural ayarı (eğitim tohumları)
+python scripts/run_supervisor_eval.py               # sabit PID / hold / kural, test tohumları, eşleştirilmiş GA
+python scripts/run_supervisor_guard_sensitivity.py  # koruma eşiği duyarlılığı
+```
+
+**Katmanlar:** denetleyici → güvenlik katmanı → rampa (değişim hızı limitleri) → Aşama 2 PID → reaktör. Denetleyici T_sp ve F/V hedeflerini ayarlar.
+
+**Karar zamanı:**
+- Periyodik: her 10 dakikada bir.
+- Olay tetiklemeli; olaylar arasında en az 2 dk bekleme süresi var. Tetikleyiciler:
+  - Gözlenen pay < koruma eşiği
+  - Uzun süreli doyum
+  - Büyük sapma
+  - T0'da ani sıçrama
+
+**Gözlem:**
+- Ölçülen T, TK ve T0 (gürültülü), uygulanan Q̇K, F/V ve T_sp.
+- PID doyum bayrakları.
+- 2, 10 ve 30 dakikalık trendler.
+- Model tabanlı aday tablosu: nominal cA0 ile hesaplanan P̂, Ê ve tahmini pay.
+- cA0, κ ve konsantrasyonlar gözleme girmez.
+
+**°C cinsinden pay:**
+- Tanım: pay_°C = −Q̇K / (ρ·Cp·VR·F/V).
+- Besleme sıcaklığıyla 1:1 kayar: pay_°C(T0) = pay_°C,nom + ΔT0.
+- Denetleyicinin izlediği "ray", her pay_°C için E'yi en küçük yapan işletme noktalarından oluşur. 2,8 °C'de bu ray nominal noktayla çakışıyor; yani nominal kendi payı için zaten optimum. Enerji kazancı ancak payın uyarlamalı olarak küçültülmesiyle mümkün.
+
+**Güvenlik katmanı:**
+- Sınırlar: F/V ∈ [8; 20] 1/sa, T_sp ∈ [111; 117] °C.
+- Değişim hızı: T_sp için 0,2 °C/dk, F/V için 0,5 (1/sa)/dk.
+- Pay koruması (her zaman açık): tahmini pay ≥ `margin_guard_C`.
+- Koşullu üretim koruması: P̂ ≥ P_nom. Güvenlik tetikleyicisi aktifken askıya alınır ve bu kayda geçer.
+
+**Kayıt:**
+- Koşu başına bir JSONL dosyası: başlık, her kararda gözlem, öneri, gerekçe, güvenlik sonucu ve uygulanan hedef; sonda özet.
+- Kural ve hold logları `.gitignore`'da.
+- LLM logları yeniden üretilemediği için sıkıştırılarak (`.jsonl.gz`) commit'lenir.
+
+**Sonuçlar** (test tohumları, n = 30, farklar sabit PID'e göre eşleştirilmiş, %95 güven aralığıyla):
+
+| Koruma eşiği | Kural, normal: başarı | ΔE [kJ/mol B] | ΔP | Ön ısıtıcı arızası: üst doyum (sabit PID %16,7) |
+|---|---|---|---|---|
+| 1,0 °C | %93 ✗ | −3,47 [−4,00; −2,93] | +18,7 | %4,2 |
+| 1,5 °C (mevcut) | %93 ✗ | −2,96 [−3,49; −2,41] | +16,5 | %3,4 |
+| 2,0 °C | %100 | −1,79 [−2,34; −1,23] | +12,8 | %2,0 |
+| 2,5 °C | %100 | −0,53 [−1,08; +0,04] | +9,2 | %0,9 |
+
+- **Başarısızlıkların kaynağı:** Hepsi doyumdan geliyor; maks |e| her durumda 1 °C'nin altında kalıyor.
+- **Eşiği eğitim tohumları belirleyemiyor:** 10 eğitim tohumunda bütün kural adayları %100 başarı veriyor. Bu yüzden ayar en agresif hedefi (1,0 °C) seçiyor ve %5 düzeyindeki başarısızlıklar eğitimde görünmüyor.
+- **Eşiği test sonuçlarına bakarak seçmek, test kümesini kirletir.** Seçim ayrı doğrulama tohumlarıyla yapılmalı; bu karar henüz açık.
 
 ## API anahtarı (.env)
 

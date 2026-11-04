@@ -17,3 +17,8 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# Aşama 3: kural ve hold denetleyici logları (deterministik, betikle yeniden üretilebilir)
+# LLM logları buraya ASLA eklenmez (yeniden üretilemez) — .jsonl.gz olarak sıkıştırılıp commit'lenir.
+results/supervisor/**/logs/rule/
+results/supervisor/**/logs/hold/

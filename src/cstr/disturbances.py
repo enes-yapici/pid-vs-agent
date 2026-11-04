@@ -1,7 +1,9 @@
 """Tohumlu bozucu ve ölçüm gürültüsü üreteci (Aşama 2).
 
-Her tohum için np.random.SeedSequence(seed) beş bağımsız akışa bölünür:
+Her tohum için np.random.SeedSequence(seed) yedi bağımsız akışa bölünür:
   0: T0   1: cA0   2: κ normal   3: T ölçüm gürültüsü   4: arıza olayı
+  5: TK ölçüm gürültüsü   6: T0 ölçüm gürültüsü   (Aşama 3: denetleyici ölçümleri; PID'i etkilemez)
+Yeni kanal eklenirken yeni bir spawn indeksi kullanılır; mevcut indeksler asla yeniden sıralanmaz.
 Her kanal her zaman tam olarak üretilir, sonra maskelenir. Bu yüzden aynı tohum, kanal seçimi ne olursa
 olsun her kanalda aynı gerçekleşmeyi verir (tek kanal tanısı ile tam senaryo birebir karşılaştırılabilir).
 
@@ -45,6 +47,8 @@ class DisturbanceProfile:
     noise: np.ndarray    # (N,)  °C, k. örnekteki ölçüm gürültüsü
     channels: tuple[str, ...] = ()
     fault: dict = field(default_factory=dict)   # arıza sınıfında: type, t_start, t_end, value
+    noise_TK: np.ndarray | None = None   # (N,) °C, TK ölçüm gürültüsü (denetleyici)
+    noise_T0: np.ndarray | None = None   # (N,) °C, T0 ölçüm gürültüsü (denetleyici)
 
     @property
     def n(self) -> int:
@@ -126,13 +130,15 @@ def _fault_event(rng, n, dt, ds: DisturbanceSettings):
 
 def generate(seed: int, n: int, Ts: float, ds: DisturbanceSettings, p: ReactorParams,
              noise_sigma: float, disturbance_class: str = "normal",
-             channels: tuple[str, ...] | None = None) -> DisturbanceProfile:
+             channels: tuple[str, ...] | None = None, sigma_TK: float | None = None,
+             sigma_T0: float | None = None) -> DisturbanceProfile:
     """disturbance_class ∈ {"none", "normal", "fault"}; channels verilirse sınıf yerine o alt küme kullanılır."""
     active = tuple(CLASSES[disturbance_class] if channels is None else channels)
     unknown = set(active) - set(CHANNELS)
     if unknown:
         raise ValueError(f"bilinmeyen kanal(lar): {sorted(unknown)}")
-    r_T0, r_cA0, r_kn, r_noise, r_f = (np.random.default_rng(s) for s in np.random.SeedSequence(seed).spawn(5))
+    r_T0, r_cA0, r_kn, r_noise, r_f, r_nTK, r_nT0 = (
+        np.random.default_rng(s) for s in np.random.SeedSequence(seed).spawn(7))
 
     # Tüm kanallar her zaman üretilir (akış tüketimi sabit), sonra maskelenir.
     T0_ou = _ou(r_T0, n, Ts, ds.T0_ou_sigma, ds.T0_ou_tau)
@@ -143,6 +149,8 @@ def generate(seed: int, n: int, Ts: float, ds: DisturbanceSettings, p: ReactorPa
                            ds.kappa_normal_min, ds.kappa_normal_max)
     noise = noise_sigma * r_noise.standard_normal(n)
     k_fault, dT0_fault, f_info = _fault_event(r_f, n, Ts, ds)
+    noise_TK = (noise_sigma if sigma_TK is None else sigma_TK) * r_nTK.standard_normal(n)
+    noise_T0 = (noise_sigma if sigma_T0 is None else sigma_T0) * r_nT0.standard_normal(n)
 
     on = lambda c: 1.0 if c in active else 0.0  # noqa: E731
     dT0 = np.clip(on("T0_ou") * T0_ou + on("T0_step") * T0_st, -ds.T0_envelope, ds.T0_envelope)
@@ -153,12 +161,14 @@ def generate(seed: int, n: int, Ts: float, ds: DisturbanceSettings, p: ReactorPa
         kappa = np.minimum(kappa, k_norm)
     if "fault" in active:
         kappa = np.minimum(kappa, k_fault)
-    return DisturbanceProfile(seed, Ts, T0, cA0, kappa, noise, active, f_info if "fault" in active else {})
+    return DisturbanceProfile(seed, Ts, T0, cA0, kappa, noise, active, f_info if "fault" in active else {},
+                              noise_TK, noise_T0)
 
 
 def quiet(n: int, Ts: float, p: ReactorParams) -> DisturbanceProfile:
     """Bozucusuz, gürültüsüz profil."""
-    return DisturbanceProfile(None, Ts, np.full(n, p.T0), np.full(n, p.cA0), np.ones(n), np.zeros(n))
+    return DisturbanceProfile(None, Ts, np.full(n, p.T0), np.full(n, p.cA0), np.ones(n), np.zeros(n),
+                              noise_TK=np.zeros(n), noise_T0=np.zeros(n))
 
 
 def stack(profiles: list[DisturbanceProfile]) -> dict[str, np.ndarray]:
