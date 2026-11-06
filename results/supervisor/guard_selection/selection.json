@@ -1,0 +1,53 @@
+{
+  "margin_guard_C": 2.0,
+  "rule": {
+    "target_C": 1.0,
+    "hyst_C": 0.5,
+    "boost_C": 0.5
+  },
+  "rule_note": "doğrulama başarısı ≥ 0.95 olan en küçük eşik",
+  "val_seeds": [
+    3000,
+    3099
+  ],
+  "n_val": 100,
+  "train_seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009
+  ],
+  "validation_normal": {
+    "supervisor": "rule",
+    "guard_C": 2.0,
+    "cls": "normal",
+    "group": "tümü",
+    "target_C": 1.0,
+    "hyst_C": 0.5,
+    "n": 100,
+    "n_success": 100,
+    "success_rate": 1.0,
+    "success_lo": 0.9630051925239981,
+    "success_hi": 0.9999999999999999,
+    "fail_err_only": 0,
+    "fail_sat_only": 0,
+    "fail_both": 0,
+    "E": 49.11334986819042,
+    "P": 166.71283461527267,
+    "max_err_max": 0.9518790395812999,
+    "sat_hi": 4.1666666666666665e-05,
+    "sat_lo": 0.0,
+    "n_T_sp_changes": 58.27,
+    "n_F_V_changes": 56.37,
+    "dE": -1.7461224186458855,
+    "dE_lo": -2.0782812283542724,
+    "dE_hi": -1.4144981413221656
+  },
+  "criterion": "normal success ≥ 0.95 on validation"
+}

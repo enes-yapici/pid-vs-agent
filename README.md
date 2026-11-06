@@ -161,7 +161,36 @@ python scripts/run_supervisor_guard_sensitivity.py  # koruma eşiği duyarlılı
 
 - **Başarısızlıkların kaynağı:** Hepsi doyumdan geliyor; maks |e| her durumda 1 °C'nin altında kalıyor.
 - **Eşiği eğitim tohumları belirleyemiyor:** 10 eğitim tohumunda bütün kural adayları %100 başarı veriyor. Bu yüzden ayar en agresif hedefi (1,0 °C) seçiyor ve %5 düzeyindeki başarısızlıklar eğitimde görünmüyor.
-- **Eşiği test sonuçlarına bakarak seçmek, test kümesini kirletir.** Seçim ayrı doğrulama tohumlarıyla yapılmalı; bu karar henüz açık.
+- **Yukarıdaki tablo geliştirme testinde (2000–2029) hesaplandı;** eşik seçimi bu tabloya bakılarak yapılmadı. Seçim doğrulama tohumlarıyla yapıldı (aşağıda).
+
+## Tohum kümeleri ve seçim süreci
+
+| Küme | Tohumlar | n | Kullanım |
+|---|---|---|---|
+| Eğitim (`train`) | 1000–1009 | 10 | Ayar: PID tanılama/ayar, kural parametreleri; 3b'de hafızanın oluşturulması |
+| Doğrulama (`val`) | 3000–3099 | 100 | Seçim: `margin_guard_C`; 3b'deki yapılandırma seçimleri |
+| Geliştirme testi (`test`) | 2000–2029 | 30 | Aşama 2–3a değerlendirmeleri (geliştirme sırasında görüldü) |
+| Final test (`final_test`) | 4000–4029 | 30 | Yalnızca final kıyasta bir kez; `run_supervisor_eval.py --seeds final_test --final` |
+
+**Neden dört küme var:**
+- **2000–2029 artık "geliştirme testi".** Bu tohumlar Aşama 2'de PID'in güvenli payını, Aşama 3a'da kural sonuçlarını ve eşik duyarlılığını görmek için kullanıldı. Hangi eşiğin güvenli olduğu bu kümede görüldükten sonra seçim burada yapılsaydı, test sonucu iyimser olurdu (test kümesi sızıntısı).
+- **Doğrulama kümesi büyük.** Seçim, %95 başarı ölçütüne yakın oranları ayırt edebilmeli. 10 eğitim tohumunda bütün adaylar %100 başarı verdiği için ayrım yapılamıyordu; n = 100'de %95 Wilson güven aralığının genişliği yaklaşık ±5 puan.
+- **Final test kümesi hiç kullanılmadı.** Ayarda, seçimde ve geliştirmede kullanılmadı; sabit PID, kural tabanlı denetleyici ve 3b ajanları yalnızca burada, bir kez karşılaştırılacak.
+- **Kesişme yok.** Kümelerin kesişmediği hem `SeedSettings.assert_disjoint()` hem de bir testle denetleniyor.
+
+**Eşik seçimi** (`python scripts/run_supervisor_select_guard.py`):
+- Her eşik g ∈ {1,0; 1,5; 2,0; 2,5} için kural yalnızca eğitim tohumlarında ayarlandı.
+- Normal sınıfta doğrulama başarısı ≥ %95 olan **en agresif eşik** seçildi: **`margin_guard_C` = 2,0 °C**.
+- Eşik yapılandırmaya sabitlendi; "pay düşük" tetikleyicisinin eşiği de aynı değer. Aşama 3b de bu değeri kullanacak.
+
+| Eşik | Doğrulamada kural başarısı (n = 100) | ΔE (sabit PID'e göre) [%95 GA] |
+|---|---|---|
+| 1,0 °C | 90/100 [0,83; 0,94] ✗ | −3,35 [−3,67; −3,02] |
+| 1,5 °C | 91/100 [0,84; 0,95] ✗ | −2,91 [−3,23; −2,58] |
+| **2,0 °C** | **100/100 [0,96; 1,00]** | **−1,75 [−2,08; −1,41]** |
+| 2,5 °C | 100/100 | −0,47 [−0,81; −0,14] |
+
+Aynı doğrulama tohumlarında sabit PID'in (nominal) başarısı 89/100 [0,81; 0,94]. Yani Aşama 2'de n = 30 ile "güvenli" (%97) bulunan nominal nokta, n = 100'de %95 ölçütünü sağlamıyor.
 
 ## API anahtarı (.env)
 

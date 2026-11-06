@@ -1,6 +1,9 @@
 """Aşama 3 — denetleyicilerin TEST tohumlarıyla kıyası (normal + arıza sınıfları).
 
-Kullanım:  python scripts/run_supervisor_eval.py [--supervisors none hold rule] [--seeds test|train] [--tag ad]
+Kullanım:  python scripts/run_supervisor_eval.py [--supervisors none hold rule] [--seeds test|train|val|final_test]
+           [--tag ad] [--final]
+  test       : geliştirme testi (2000–2029; Aşama 2–3a'da görüldü)
+  final_test : FİNAL kıyas (4000–4029) — yalnız --final bayrağıyla, son kıyasta bir kez
   none : sabit PID (nominal; denetleyici ve güvenlik katmanı yok) — referans
   hold : sabit hedef + güvenlik katmanı (katmanın tek başına etkisini ayırmak için tanı)
   rule : kural tabanlı denetleyici (results/supervisor/rule_params.json)
@@ -52,7 +55,8 @@ def make_supervisor(name, cfg, pr):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--supervisors", nargs="+", default=["none", "hold", "rule"])
-    ap.add_argument("--seeds", choices=["test", "train"], default="test")
+    ap.add_argument("--seeds", choices=["test", "train", "val", "final_test"], default="test")
+    ap.add_argument("--final", action="store_true", help="final test tohumlarını kullanmaya izin ver")
     ap.add_argument("--tag", default=None)
     args = ap.parse_args()
 
@@ -62,8 +66,10 @@ def main() -> int:
     em, Pn = scenario_energy(cfg), P_nom(cfg)
     pr, sl = build(cfg, em, Pn)
     op = nominal_point(cfg)
-    seeds = cfg.seeds.test if args.seeds == "test" else cfg.seeds.train
-    assert not set(cfg.seeds.test) & set(cfg.seeds.train)
+    cfg.seeds.assert_disjoint()
+    if args.seeds == "final_test" and not args.final:
+        raise SystemExit("final_test tohumları yalnızca --final bayrağıyla (son kıyasta bir kez) kullanılır.")
+    seeds = cfg.seeds.sets()[args.seeds]
     tag = args.tag or f"eval_{args.seeds}"
     OUT = ROOT / "results" / "supervisor" / tag
     OUT.mkdir(parents=True, exist_ok=True)

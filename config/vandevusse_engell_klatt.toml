@@ -139,10 +139,19 @@ fault_pre_dur_min  = 0.5    # sa (30 dk)
 fault_pre_dur_max  = 1.0    # sa (60 dk)
 
 [seeds]
+# Dört ayrık küme (kesişmezlik testle denetlenir):
+#   train       1000–1009 : ayar (PID, kural parametreleri), 3b hafızasının oluşturulması
+#   val         3000–3099 : seçim (margin_guard_C; 3b'de yapılandırma seçimleri) — n = 100
+#   test        2000–2029 : "geliştirme testi" — Aşama 2–3a'da görüldü, seçimlere bakılarak yorumlandı
+#   final_test  4000–4029 : FİNAL kıyas — hiçbir ayar/seçim/geliştirmede kullanılmaz, yalnız son kıyasta bir kez
 train_start = 1000
 n_train     = 10
 test_start  = 2000
 n_test      = 30
+val_start   = 3000
+n_val       = 100
+final_test_start = 4000
+n_final_test     = 30
 
 [safety]
 # normal sınıf: başarı = maks.|e| ≤ max_abs_err VE (üst + alt) doyum ≤ max_sat_frac
@@ -165,7 +174,7 @@ meas_sigma_TK = 0.1                # °C, TK ölçüm gürültüsü
 meas_sigma_T0 = 0.1                # °C, T0 ölçüm gürültüsü
 # Olay tetikleyicileri (kısa pencere üzerinden). margin_low ve sat_long aynı zamanda "güvenlik tetikleyicisi"dir:
 # aktifken üretim koruması (P̂ ≥ P_nom) askıya alınabilir ve bu kayda geçer.
-trig_margin_C = 1.5     # °C, gözlenen pay = −ort(Q̇K) / (ρ·Cp·VR·F/V) bunun altına düşerse (= margin_guard_C)
+trig_margin_C = 2.0     # °C, gözlenen pay = −ort(Q̇K) / (ρ·Cp·VR·F/V) bunun altına düşerse (= margin_guard_C)
 trig_sat_frac = 0.2     # kısa pencerede doyum (üst veya alt) oranı bunun üstündeyse
 trig_err      = 0.5     # °C, |ort(T_ölçülen − T_sp)| bunun üstündeyse
 trig_T0_jump  = 1.0     # °C, ardışık iki kısa pencere arasında ort(T0) değişimi bunun üstündeyse
@@ -182,7 +191,7 @@ T_sp_min = 111.0        # °C
 T_sp_max = 117.0
 rate_T_sp = 12.0        # °C/sa  (= 0,2 °C/dk)
 rate_F_V  = 30.0        # (1/sa)/sa (= 0,5 (1/sa)/dk)
-margin_guard_C = 1.5    # °C, önerinin ölçülen T0'daki tahmini kararlı durum payı en az bu kadar olmalı (her zaman)
+margin_guard_C = 2.0    # °C, önerinin ölçülen T0'daki tahmini kararlı durum payı en az bu kadar olmalı (her zaman)
 production_guard = true # P̂ ≥ P_nom; güvenlik tetikleyicisi aktifken askıya alınabilir (kayda geçer)
 grid_dF_V  = 0.25       # izdüşüm ızgarası
 grid_dT_sp = 0.1

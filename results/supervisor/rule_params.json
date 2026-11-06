@@ -1,10 +1,10 @@
 {
   "target_C": 1.0,
-  "hyst_C": 0.2,
+  "hyst_C": 0.5,
   "boost_C": 0.5,
   "feasible": true,
-  "margin_guard_C": 1.5,
-  "selection": "min E s.t. success ≥ 0.95 and mean P ≥ P_nom (train seeds, normal class)",
+  "margin_guard_C": 2.0,
+  "selection": "tuned on train seeds at the guard chosen on validation seeds (scripts/run_supervisor_select_guard.py)",
   "train_seeds": [
     1000,
     1001,
@@ -19,20 +19,20 @@
   ],
   "train_metrics": {
     "target_C": 1.0,
-    "hyst_C": 0.2,
+    "hyst_C": 0.5,
     "success_rate": 1.0,
-    "E_mean": 47.81282670258135,
-    "P_mean": 169.6380860201685,
-    "P_runs_below_nom": 0,
-    "max_err_max": 0.6920883593474372,
-    "sat_hi": 0.0008333333333333333,
+    "E_mean": 48.98102092832674,
+    "P_mean": 165.9498314063531,
+    "P_runs_below_nom": 2,
+    "max_err_max": 0.6174798482117296,
+    "sat_hi": 0.0,
     "sat_lo": 0.0,
-    "decisions": 74.1,
-    "overrides": 0.5,
-    "waived": 0.0,
-    "n_T_sp_changes": 52.7,
-    "n_F_V_changes": 43.1,
-    "TV_T_sp": 12.146899565093733,
-    "TV_F_V": 25.54166666666663
+    "decisions": 77.8,
+    "overrides": 0.4,
+    "waived": 10.7,
+    "n_T_sp_changes": 61.5,
+    "n_F_V_changes": 56.0,
+    "TV_T_sp": 12.639999999999281,
+    "TV_F_V": 29.652666666666626
   }
 }

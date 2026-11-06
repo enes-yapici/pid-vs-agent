@@ -176,3 +176,33 @@ def test_stats_helpers():
     assert lo == pytest.approx(0.8333, abs=1e-3) and hi == pytest.approx(0.9941, abs=1e-3)
     m, lo, hi = paired_bootstrap([1.0] * 10)
     assert m == lo == hi == 1.0
+
+
+# --- tohum kümeleri ve seçilen eşik ---------------------------------------------------------
+def test_seed_sets_disjoint():
+    cfg = load_config()
+    S = cfg.seeds.sets()
+    cfg.seeds.assert_disjoint()
+    names = list(S)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            assert not set(S[a]) & set(S[b]), (a, b)
+    assert (S["train"][0], S["val"][0], S["test"][0], S["final_test"][0]) == (1000, 3000, 2000, 4000)
+    assert (len(S["train"]), len(S["val"]), len(S["test"]), len(S["final_test"])) == (10, 100, 30, 30)
+    assert set(cfg.identification.seeds) <= set(S["train"])
+    bad = dataclasses.replace(cfg.seeds, val_start=1005)
+    with pytest.raises(AssertionError):
+        bad.assert_disjoint()
+
+
+def test_config_guard_matches_validation_selection():
+    import json
+    sel = ROOT / "results" / "supervisor" / "guard_selection" / "selection.json"
+    if not sel.exists():
+        pytest.skip("guard seçimi henüz çalıştırılmadı")
+    cfg = load_config()
+    d = json.loads(sel.read_text())
+    assert cfg.safety_layer.margin_guard_C == d["margin_guard_C"] == cfg.supervisor.trig_margin_C
+    rp = json.loads((ROOT / "results" / "supervisor" / "rule_params.json").read_text())
+    assert rp["margin_guard_C"] == d["margin_guard_C"]
+    assert (rp["target_C"], rp["hyst_C"]) == (d["rule"]["target_C"], d["rule"]["hyst_C"])

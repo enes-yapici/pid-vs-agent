@@ -143,10 +143,15 @@ class DisturbanceSettings:
 
 @dataclass(frozen=True)
 class SeedSettings:
+    """train: ayar | val: seçim | test: geliştirme testi (2000–2029) | final_test: yalnız final kıyas."""
     train_start: int
     n_train: int
     test_start: int
     n_test: int
+    val_start: int
+    n_val: int
+    final_test_start: int
+    n_final_test: int
 
     @property
     def train(self) -> tuple[int, ...]:
@@ -154,7 +159,28 @@ class SeedSettings:
 
     @property
     def test(self) -> tuple[int, ...]:
+        """Geliştirme testi (Aşama 2–3a'da kullanıldı)."""
         return tuple(range(self.test_start, self.test_start + self.n_test))
+
+    @property
+    def val(self) -> tuple[int, ...]:
+        return tuple(range(self.val_start, self.val_start + self.n_val))
+
+    @property
+    def final_test(self) -> tuple[int, ...]:
+        return tuple(range(self.final_test_start, self.final_test_start + self.n_final_test))
+
+    def sets(self) -> dict[str, tuple[int, ...]]:
+        return {"train": self.train, "val": self.val, "test": self.test, "final_test": self.final_test}
+
+    def assert_disjoint(self) -> None:
+        S = self.sets()
+        names = list(S)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                common = set(S[a]) & set(S[b])
+                if common:
+                    raise AssertionError(f"tohum kümeleri kesişiyor: {a} ∩ {b} = {sorted(common)[:5]}…")
 
 
 @dataclass(frozen=True)

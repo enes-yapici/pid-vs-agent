@@ -20,7 +20,8 @@ python scripts/run_pid_tune.py                 # phase 2b: single PID, relative 
 python scripts/run_pid_eval.py                 # phase 2c: test seeds, normal + fault classes, safe margin (~20 s)
 python scripts/run_supervisor_tune_rules.py    # phase 3a: rule supervisor grid on train seeds -> results/supervisor/rule_params.json (~25 s)
 python scripts/run_supervisor_eval.py          # phase 3a: none / hold / rule on test seeds, paired CIs -> results/supervisor/eval_test/ (~10 s)
-python scripts/run_supervisor_guard_sensitivity.py  # margin_guard_C sweep: re-tune (train) + test per guard (~2 min)
+python scripts/run_supervisor_guard_sensitivity.py  # margin_guard_C sweep on the development test (diagnostic only)
+python scripts/run_supervisor_select_guard.py  # picks margin_guard_C on val seeds (n=100), writes it into the TOML + rule_params.json (~2 min)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -78,7 +79,12 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
     - Fault: max|e| ≤ 5 °C.
   - `scenario.operating_points(cfg, include_extra)` returns nominal plus the phase 1d optima at ε = `scenario_epsilon`. It recomputes them with `solve_energy_opt`, not from CSV.
     - `extra_eval_margins` are evaluation-only and are not used in tuning.
-  - **Seed discipline:** identification and tuning use train seeds only (1000–1009), evaluation uses test seeds only (2000–2029). Assertions enforce this.
+  - **Seed discipline:** there are four disjoint sets in `[seeds]`, enforced by `SeedSettings.assert_disjoint()` and a test.
+    - `train` (1000–1009): all tuning, and 3b memory building.
+    - `val` (3000–3099): all selection, e.g. `margin_guard_C` and 3b configuration choices.
+    - `test` (2000–2029): the **development test**. It was seen during phases 2–3a, so never select anything on it.
+    - `final_test` (4000–4029): **untouched**. It is used once, for the final comparison only, via `--seeds final_test --final`.
+    - Never tune or select on a test set.
 
 - **Phase 3 supervisory layer** (`cstr.supervisor`):
   - Pipeline: supervisor → `SafetyLayer` → `Ramp` (rate limits) → PID (unchanged) → plant.
@@ -125,7 +131,12 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - Safety is governed by the margin in T0 units, −Q̇K0/(ρ·Cp·VR·F/V). The threshold is about 2.8 °C, against a T0 envelope of ±2.5 °C.
   - Safe points on test seeds: nominal (97 %), pay_1500 (97 %), pay_1750 and pay_2000 (100 %). pay_1250 reaches 87 %.
   - Safe pay_1500 has E = 52.2 kJ/mol B against 51.0 at nominal, but 31 % higher production.
-- Phase 3a (test seeds, ε = 0.8, rule supervisor re-tuned on train seeds):
+- Guard selection on val seeds (n = 100):
+  - The most aggressive guard with ≥ 95 % success is **margin_guard_C = 2.0**: rule 100/100, ΔE −1.75 [−2.08, −1.41].
+  - Guards 1.0 and 1.5 reach only 90 % and 91 %.
+  - The fixed PID at nominal scores 89/100 on val, so its phase 2 "safe" verdict (n = 30) does not hold at n = 100.
+  - On the development test with guard 2.0, the rule supervisor reaches 100 % with ΔE −1.79 [−2.34, −1.23].
+- Phase 3a (development test seeds, ε = 0.8, rule supervisor re-tuned on train seeds):
   - margin_guard_C = 1.5 (current config), rule target 1.0: success 93 % (2/30, both from saturation), ΔE = −2.96 [−3.49, −2.41], P +16.5.
   - margin_guard_C = 2.0: 100 % success, ΔE −1.79 [−2.34, −1.23].
   - margin_guard_C = 2.5: ΔE −0.53, with a CI that includes 0.
