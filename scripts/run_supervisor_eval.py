@@ -36,8 +36,8 @@ from cstr.params import DEFAULT_CONFIG  # noqa: E402
 from cstr.pid import PIDParams  # noqa: E402
 from cstr.scenario import P_nom, nominal_point, profiles, scenario_energy  # noqa: E402
 from cstr.stats import paired_bootstrap, wilson  # noqa: E402
-from cstr.supervisor import (HoldSupervisor, RuleSupervisor, build, build_llm, config_hash, read_log,  # noqa: E402
-                             run_supervised)
+from cstr.supervisor import (HoldSupervisor, RuleSupervisor, build, build_llm, config_hash,  # noqa: E402
+                             llm_log_stats, run_supervised)
 
 FT_LABEL = {"cooling_loss": "soğutma kaybı", "preheater": "ön ısıtıcı"}
 METRICS = ["E", "P_mean", "yield_B", "conversion", "max_abs_err", "mean_abs_err", "max_abs_err_ref",
@@ -56,21 +56,6 @@ def make_supervisor(name, cfg, pr, op, args=None):
         return build_llm(cfg, pr, op, ROOT, cache_path=getattr(args, "llm_cache", None),
                          max_calls=getattr(args, "llm_max_calls", None))
     raise ValueError(name)
-
-
-def llm_run_stats(log_path) -> dict:
-    """LLM koşusunun çağrı/hata/gecikme/token özetleri (karar loglarından)."""
-    L = [d["meta"]["llm"] for d in read_log(log_path)["decisions"] if d.get("meta") and "llm" in d["meta"]]
-    lat = np.array([m["latency_s"] for m in L if not m["from_cache"] and m["latency_s"] is not None], float)
-    u = lambda k: sum(int((m.get("usage") or {}).get(k) or 0) for m in L if not m["from_cache"])  # noqa: E731
-    return dict(llm_calls=sum(not m["from_cache"] for m in L), llm_cache_hits=sum(m["from_cache"] for m in L),
-                llm_errors=sum(m["error"] is not None for m in L),
-                llm_hold=sum(m.get("action") == "hold" for m in L), llm_set=sum(m.get("action") == "set" for m in L),
-                llm_latency_mean_s=float(lat.mean()) if len(lat) else np.nan,
-                llm_latency_p95_s=float(np.percentile(lat, 95)) if len(lat) else np.nan,
-                llm_cost_usd=float(sum(m.get("cost_usd") or 0.0 for m in L if not m["from_cache"])),
-                llm_in_tokens=u("input_tokens"), llm_cache_read_tokens=u("cache_read_input_tokens"),
-                llm_out_tokens=u("output_tokens"))
 
 
 def main() -> int:
@@ -119,7 +104,7 @@ def main() -> int:
             for m in M:
                 m["supervisor"] = name
                 if is_llm:
-                    m.update(llm_run_stats(log_dir / f"{m['seed']}.jsonl.gz"))
+                    m.update(llm_log_stats(log_dir / f"{m['seed']}.jsonl.gz"))
                 m.setdefault("max_abs_err_ref", m["max_abs_err"])
                 m.setdefault("mean_abs_err_ref", m["mean_abs_err"])
                 if "T_outside_window_frac" not in m:

@@ -106,3 +106,18 @@ class ResponseCache:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with _open(self.path, "a") as f:
                 f.write(line)
+
+
+def llm_log_stats(log_path) -> dict:
+    """LLM koşusunun çağrı/hata/gecikme/token özetleri (karar loglarından)."""
+    L = [d["meta"]["llm"] for d in read_log(log_path)["decisions"] if d.get("meta") and "llm" in d["meta"]]
+    lat = np.array([m["latency_s"] for m in L if not m["from_cache"] and m["latency_s"] is not None], float)
+    u = lambda k: sum(int((m.get("usage") or {}).get(k) or 0) for m in L if not m["from_cache"])  # noqa: E731
+    return dict(llm_calls=sum(not m["from_cache"] for m in L), llm_cache_hits=sum(m["from_cache"] for m in L),
+                llm_errors=sum(m["error"] is not None for m in L),
+                llm_hold=sum(m.get("action") == "hold" for m in L), llm_set=sum(m.get("action") == "set" for m in L),
+                llm_latency_mean_s=float(lat.mean()) if len(lat) else np.nan,
+                llm_latency_p95_s=float(np.percentile(lat, 95)) if len(lat) else np.nan,
+                llm_cost_usd=float(sum(m.get("cost_usd") or 0.0 for m in L if not m["from_cache"])),
+                llm_in_tokens=u("input_tokens"), llm_cache_read_tokens=u("cache_read_input_tokens"),
+                llm_out_tokens=u("output_tokens"))

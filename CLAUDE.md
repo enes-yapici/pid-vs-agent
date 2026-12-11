@@ -25,6 +25,9 @@ python scripts/run_supervisor_select_guard.py  # picks margin_guard_C on val see
 python scripts/run_llm_build_memory.py         # phase 3b: memory notes from train-seed rule runs -> results/llm/memory.md (~10 s, no LLM)
 python scripts/run_supervisor_eval.py --supervisors none rule llm --seeds train --subset 1000 1001 1002 --tag llm_pilot_train
                                                # phase 3b pilot via `claude -p` (user's Claude plan; ~450 calls, ~20 min)
+python scripts/run_llm_val.py --llm-max-calls N
+                                               # phase 3b val runs (normal class), chunked + resumable; stops at the call cap and
+                                               # records progress; rerun to continue (interrupted seeds replay from the cache)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -110,6 +113,9 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - The user message is the `Observation` without `limits` (those are in the system prompt), rounded and key-sorted, so the cache key is deterministic.
   - `Decision.hold=True` keeps the current targets like `None` but logs rationale/meta. LLM errors become holds; `max_consecutive_errors` in a row raises `LLMUnavailable` instead of silently holding.
   - Memory is built deterministically from **train seeds only** (main rule + rule variants with larger targets, to cover the margin range).
+  - **Budget-driven scope (decided 2026-12-12):** runs go through `claude -p` on the user's plan, about 200 calls per **5-hour usage window**, and the model stays Opus. Weekly usage is not the binding limit; it was about 15 % on 2026-12-12. The configuration is fixed before looking at val: memory on, effort low. There is no memory on/off comparison. On val the LLM runs only on the first `[llm] val_n_seeds` = 30 seeds (3000–3029), as a pre-final check, not a selection. Every paid run must use `--llm-max-calls`.
+  - The response cache is shared between the normal and fault runs of a seed (user decision). Identical observations before a fault reuse the same answer.
+  - Variability check (train 1000/1002, uncached rerun): individual decisions sometimes differ by one rail step, but run-level E differs by ≤ 0.03 kJ/mol B. One LLM run per seed is enough.
 - **Log policy (rule):**
   - Rule and hold logs are deterministic and reproducible, so they are gitignored.
   - **LLM logs are not reproducible. Never gitignore them; always write them compressed (`compress_logs=True` → `.jsonl.gz`) and commit them.** The same applies to the LLM `ResponseCache`.

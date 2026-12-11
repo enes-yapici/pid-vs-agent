@@ -1,0 +1,22 @@
+{
+ "n_total": 30,
+ "done": [
+  3000,
+  3001,
+  3002
+ ],
+ "sessions": [
+  {
+   "max_calls": 200,
+   "backend_calls": 200,
+   "stopped_in": [
+    3003,
+    3004,
+    3005
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (200) doldu; ko\u015fu durduruldu",
+   "n_done": 3
+  }
+ ],
+ "next_seed": 3003
+}

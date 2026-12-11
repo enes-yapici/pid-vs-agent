@@ -227,3 +227,7 @@ use_memory = true           # eğitim tohumlarından üretilen hafıza notları 
 memory_path = "results/llm/memory.md"            # scripts/run_llm_build_memory.py üretir (yalnız train)
 cache_path  = "results/llm/cache/responses.jsonl.gz"   # yanıt önbelleği (commit'lenir; API'siz tekrar oynatma)
 cache_mode  = "record"      # record | replay | off
+# Val kapsamı (karar 2026-12-12, plan kullanım bütçesi nedeniyle): yapılandırma val'e bakılmadan sabitlendi
+# (hafıza açık, effort low); hafıza açık/kapalı karşılaştırması yapılmaz. Val'de LLM ilk val_n_seeds tohumda
+# (3000–3029) koşulur; bu bir seçim değil, final öncesi bağımsız güvenlik/performans kontrolüdür.
+val_n_seeds = 30

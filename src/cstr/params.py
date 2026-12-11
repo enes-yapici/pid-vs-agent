@@ -249,6 +249,7 @@ class LLMSettings:
     memory_path: str
     cache_path: str
     cache_mode: str
+    val_n_seeds: int
 
 
 @dataclass(frozen=True)
