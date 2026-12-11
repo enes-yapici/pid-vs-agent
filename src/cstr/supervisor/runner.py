@@ -129,10 +129,11 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
                 obs_T0 = [observe(i, k, trig, sact) for i in due]
                 decisions = supervisor.decide_batch([o for o, _ in obs_T0])
                 for i, (obs, T0_est), d in zip(due, obs_T0, decisions):
-                    prop = (d.F_V, d.T_sp) if d is not None else (float(ramp.F_V_tgt[i]), float(ramp.T_sp_tgt[i]))
+                    holding = d is None or d.hold
+                    prop = (float(ramp.F_V_tgt[i]), float(ramp.T_sp_tgt[i])) if holding else (d.F_V, d.T_sp)
                     res = safety.evaluate(prop[0], prop[1], T0_est, obs.safety_active)
                     changed = (abs(res.F_V - ramp.F_V_tgt[i]) > 1e-9) or (abs(res.T_sp - ramp.T_sp_tgt[i]) > 1e-9)
-                    if d is None:
+                    if holding:
                         status = "safety_override" if changed else "hold"
                     else:
                         status = res.status
@@ -148,7 +149,7 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
                     loggers[i].log_decision(
                         k=int(k), t_min=round(k * Ts * 60.0, 2), kind="periodic" if periodic else "event",
                         triggers=obs.triggers, safety_active=obs.safety_active, observation=obs.to_dict(),
-                        proposal=None if d is None else dict(F_V=d.F_V, T_sp=d.T_sp),
+                        proposal=None if holding else dict(F_V=d.F_V, T_sp=d.T_sp),
                         rationale=None if d is None else d.rationale, meta=None if d is None else d.meta,
                         safety=dict(status=status, reasons=res.reasons, production_waived=res.production_waived,
                                     predicted=res.predicted),

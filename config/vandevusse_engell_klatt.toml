@@ -206,3 +206,24 @@ target_C = [0.8, 1.0, 1.2, 1.5, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2]   # her koruma eş
 guard_sensitivity = [1.0, 1.5, 2.0, 2.5]   # margin_guard_C duyarlılık analizi (tetikleyici eşiği de izler)
 hyst_C   = [0.2, 0.5]
 boost_C  = 0.5          # güvenlik tetikleyicisi aktifken hedefe eklenen pay
+
+# ===========================================================================
+# Aşama 3b — LLM denetleyici (kural denetleyicinin yerine; PID, güvenlik katmanı, tetikleyiciler aynı)
+# ===========================================================================
+[llm]
+# Arka uç: "claude_cli" = Claude Code'un `claude -p` komutu (Claude planı; API anahtarı gerekmez).
+# Çağrı yalıtılmış boş bir dizinde, araçsız (--tools ""), --safe-mode ile (CLAUDE.md, hafıza, eklenti yok)
+# ve oturum kaydı olmadan çalışır: ajan proje dosyalarını göremez.
+backend   = "claude_cli"
+claude_bin = "claude"
+model     = "claude-opus-5-5"
+effort    = "low"           # low | medium | high | xhigh | max
+timeout_s = 240.0           # tek çağrı zaman aşımı
+concurrency = 3             # aynı adımda karar bekleyen tohumlar için paralel çağrı sayısı
+max_retries = 1             # hatalı çağrı başına ek deneme
+retry_wait_s = 15.0
+max_consecutive_errors = 5  # art arda bu kadar hatada koşu durdurulur (sessizce "hold" ile sürmez)
+use_memory = true           # eğitim tohumlarından üretilen hafıza notları sistem promptuna eklensin mi
+memory_path = "results/llm/memory.md"            # scripts/run_llm_build_memory.py üretir (yalnız train)
+cache_path  = "results/llm/cache/responses.jsonl.gz"   # yanıt önbelleği (commit'lenir; API'siz tekrar oynatma)
+cache_mode  = "record"      # record | replay | off

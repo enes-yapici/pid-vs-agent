@@ -53,6 +53,7 @@ class Decision:
     T_sp: float
     rationale: str = ""
     meta: dict = field(default_factory=dict)   # örn. kural durumu, LLM kullanım bilgisi
+    hold: bool = False   # True: mevcut hedefleri koru (None ile aynı etki), ama gerekçe/meta kayda geçsin
 
 
 class Supervisor:

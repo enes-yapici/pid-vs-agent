@@ -1,12 +1,14 @@
 """Aşama 3 — denetleyicilerin TEST tohumlarıyla kıyası (normal + arıza sınıfları).
 
 Kullanım:  python scripts/run_supervisor_eval.py [--supervisors none hold rule] [--seeds test|train|val|final_test]
-           [--tag ad] [--final]
+           [--tag ad] [--final] [--subset tohum ...] [--classes normal fault]
   test       : geliştirme testi (2000–2029; Aşama 2–3a'da görüldü)
   final_test : FİNAL kıyas (4000–4029) — yalnız --final bayrağıyla, son kıyasta bir kez
   none : sabit PID (nominal; denetleyici ve güvenlik katmanı yok) — referans
   hold : sabit hedef + güvenlik katmanı (katmanın tek başına etkisini ayırmak için tanı)
   rule : kural tabanlı denetleyici (results/supervisor/rule_params.json)
+  llm  : LLM denetleyici (Aşama 3b; config [llm]; loglar .jsonl.gz, önbellek results/llm/cache/)
+  --subset: seçilen kümenin alt kümesi (ör. pilot: --seeds train --subset 1000 1001)
 Kıyas: ilk denetleyiciye göre aynı tohumlarda eşleştirilmiş farklar (bootstrap %95 GA), başarı için Wilson GA.
 Çıktılar: results/supervisor/<tag>/ (runs.csv, summary.csv, paired.csv, logs/, grafikler)
 """
@@ -34,14 +36,15 @@ from cstr.params import DEFAULT_CONFIG  # noqa: E402
 from cstr.pid import PIDParams  # noqa: E402
 from cstr.scenario import P_nom, nominal_point, profiles, scenario_energy  # noqa: E402
 from cstr.stats import paired_bootstrap, wilson  # noqa: E402
-from cstr.supervisor import HoldSupervisor, RuleSupervisor, build, config_hash, run_supervised  # noqa: E402
+from cstr.supervisor import (HoldSupervisor, RuleSupervisor, build, build_llm, config_hash, read_log,  # noqa: E402
+                             run_supervised)
 
 FT_LABEL = {"cooling_loss": "soğutma kaybı", "preheater": "ön ısıtıcı"}
 METRICS = ["E", "P_mean", "yield_B", "conversion", "max_abs_err", "mean_abs_err", "max_abs_err_ref",
            "sat_hi_frac", "sat_lo_frac", "sat_total_frac", "T_outside_window_frac"]
 
 
-def make_supervisor(name, cfg, pr):
+def make_supervisor(name, cfg, pr, op, args=None):
     if name == "none":
         return None
     if name == "hold":
@@ -49,7 +52,25 @@ def make_supervisor(name, cfg, pr):
     if name == "rule":
         rp = json.loads((ROOT / "results" / "supervisor" / "rule_params.json").read_text())
         return RuleSupervisor(pr, rp["target_C"], rp["hyst_C"], rp["boost_C"])
+    if name == "llm":
+        return build_llm(cfg, pr, op, ROOT, cache_path=getattr(args, "llm_cache", None),
+                         max_calls=getattr(args, "llm_max_calls", None))
     raise ValueError(name)
+
+
+def llm_run_stats(log_path) -> dict:
+    """LLM koşusunun çağrı/hata/gecikme/token özetleri (karar loglarından)."""
+    L = [d["meta"]["llm"] for d in read_log(log_path)["decisions"] if d.get("meta") and "llm" in d["meta"]]
+    lat = np.array([m["latency_s"] for m in L if not m["from_cache"] and m["latency_s"] is not None], float)
+    u = lambda k: sum(int((m.get("usage") or {}).get(k) or 0) for m in L if not m["from_cache"])  # noqa: E731
+    return dict(llm_calls=sum(not m["from_cache"] for m in L), llm_cache_hits=sum(m["from_cache"] for m in L),
+                llm_errors=sum(m["error"] is not None for m in L),
+                llm_hold=sum(m.get("action") == "hold" for m in L), llm_set=sum(m.get("action") == "set" for m in L),
+                llm_latency_mean_s=float(lat.mean()) if len(lat) else np.nan,
+                llm_latency_p95_s=float(np.percentile(lat, 95)) if len(lat) else np.nan,
+                llm_cost_usd=float(sum(m.get("cost_usd") or 0.0 for m in L if not m["from_cache"])),
+                llm_in_tokens=u("input_tokens"), llm_cache_read_tokens=u("cache_read_input_tokens"),
+                llm_out_tokens=u("output_tokens"))
 
 
 def main() -> int:
@@ -58,6 +79,11 @@ def main() -> int:
     ap.add_argument("--seeds", choices=["test", "train", "val", "final_test"], default="test")
     ap.add_argument("--final", action="store_true", help="final test tohumlarını kullanmaya izin ver")
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--subset", nargs="+", type=int, default=None, help="kümenin alt kümesi (pilot)")
+    ap.add_argument("--classes", nargs="+", choices=["normal", "fault"], default=["normal", "fault"])
+    ap.add_argument("--llm-cache", default=None, help="LLM yanıt önbelleği yolu (kökten göreli; ör. tekrar koşusu için "
+                                                     "yeni dosya = önbelleksiz, yanıtlar yine kaydedilir)")
+    ap.add_argument("--llm-max-calls", type=int, default=None, help="LLM arka uç çağrı tavanı; dolunca koşu durur")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -70,6 +96,11 @@ def main() -> int:
     if args.seeds == "final_test" and not args.final:
         raise SystemExit("final_test tohumları yalnızca --final bayrağıyla (son kıyasta bir kez) kullanılır.")
     seeds = cfg.seeds.sets()[args.seeds]
+    if args.subset:
+        bad = sorted(set(args.subset) - set(seeds))
+        if bad:
+            raise SystemExit(f"--subset {bad} '{args.seeds}' kümesinde değil")
+        seeds = sorted(args.subset)
     tag = args.tag or f"eval_{args.seeds}"
     OUT = ROOT / "results" / "supervisor" / tag
     OUT.mkdir(parents=True, exist_ok=True)
@@ -77,15 +108,18 @@ def main() -> int:
 
     runs, sims = [], {}
     for name in args.supervisors:
-        sup = make_supervisor(name, cfg, pr)
-        for cls in ("normal", "fault"):
+        sup = make_supervisor(name, cfg, pr, op, args)
+        for cls in args.classes:
             profs = profiles(cfg, seeds, cls)
-            sim = run_supervised(op, pid, profs, cfg, sup, pr, sl, cls,
-                                 log_dir=None if sup is None else OUT / "logs" / name / cls,
-                                 header_extra=dict(config_hash=chash, seeds_set=args.seeds))
+            is_llm = name == "llm"
+            log_dir = None if sup is None else OUT / "logs" / name / cls
+            sim = run_supervised(op, pid, profs, cfg, sup, pr, sl, cls, log_dir=log_dir,
+                                 header_extra=dict(config_hash=chash, seeds_set=args.seeds), compress_logs=is_llm)
             M = run_metrics(sim, p, em, Pn, sf, cls)
             for m in M:
                 m["supervisor"] = name
+                if is_llm:
+                    m.update(llm_run_stats(log_dir / f"{m['seed']}.jsonl.gz"))
                 m.setdefault("max_abs_err_ref", m["max_abs_err"])
                 m.setdefault("mean_abs_err_ref", m["mean_abs_err"])
                 if "T_outside_window_frac" not in m:
@@ -108,7 +142,8 @@ def main() -> int:
 
     summ = []
     for name in args.supervisors:
-        for cls, grps in (("normal", ["tümü"]), ("fault", ["tümü", *FAULT_TYPES])):
+        for cls, grps in [(c, g) for c, g in (("normal", ["tümü"]), ("fault", ["tümü", *FAULT_TYPES]))
+                          if c in args.classes]:
             for grp in grps:
                 R = sel(name, cls, grp)
                 if not R:
@@ -137,7 +172,8 @@ def main() -> int:
     paired = []
     base = args.supervisors[0]
     for name in args.supervisors[1:]:
-        for cls, grps in (("normal", ["tümü"]), ("fault", ["tümü", *FAULT_TYPES])):
+        for cls, grps in [(c, g) for c, g in (("normal", ["tümü"]), ("fault", ["tümü", *FAULT_TYPES]))
+                          if c in args.classes]:
             for grp in grps:
                 A = {r["seed"]: r for r in sel(base, cls, grp)}
                 B = {r["seed"]: r for r in sel(name, cls, grp)}
@@ -149,6 +185,8 @@ def main() -> int:
                     paired.append(dict(supervisor=name, vs=base, cls=cls, group=grp, metric=k, n=len(common),
                                        diff_mean=m, ci_lo=lo, ci_hi=hi))
     for name_, data in (("summary.csv", summ), ("paired.csv", paired)):
+        if not data:                      # tek denetleyici: eşleştirilmiş fark yok
+            continue
         with open(OUT / name_, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(data[0]))
             w.writeheader()
@@ -160,6 +198,8 @@ def main() -> int:
     colors = plt.cm.tab10(np.arange(len(sups)))
     groups = [("normal", "tümü", "normal"), ("fault", "cooling_loss", "arıza: soğutma k."),
               ("fault", "preheater", "arıza: ön ısıtıcı")]
+    has = {(s["supervisor"], s["cls"], s["group"]) for s in summ}
+    groups = [gr for gr in groups if all((nm, gr[0], gr[1]) in has for nm in args.supervisors)]
     gs_ = lambda nm, c, g: next(s for s in summ if s["supervisor"] == nm and s["cls"] == c and s["group"] == g)  # noqa
     xs = np.arange(len(groups))
     wbar = 0.8 / len(sups)
@@ -189,8 +229,9 @@ def main() -> int:
 
     s0 = seeds[0]
     fig, axes = plt.subplots(4, 1, figsize=(13, 12), sharex=True, constrained_layout=True)
+    cls0 = args.classes[0]
     for nm in sups:
-        sim = sims[(nm, "normal")]
+        sim = sims[(nm, cls0)]
         tm = sim.t * 60
         i = sim.seeds.index(s0)
         axes[0].plot(tm, sim.x[i, :, 4], lw=1, label=nm)
@@ -199,7 +240,7 @@ def main() -> int:
         ts = sim.T_sp_t[i] if sim.T_sp_t is not None else np.full(len(tm) - 1, sim.op.T_sp)
         axes[2].step(tm[:-1], fv, where="post", label=nm)
         axes[0].step(tm[:-1], ts, where="post", ls="--", lw=0.8, color=axes[0].lines[-1].get_color())
-    sim = sims[(sups[0], "normal")]
+    sim = sims[(sups[0], cls0)]
     axes[3].plot(sim.t[:-1] * 60, sim.T0[0] - p.T0, label="T0 − T0_nom")
     axes[0].set_ylabel("T (düz), T_sp (kesikli) [°C]")
     axes[1].axhline(0, color="k", lw=0.8)
@@ -210,7 +251,7 @@ def main() -> int:
     for ax in axes:
         ax.legend(fontsize=8, loc="upper right")
         ax.grid(alpha=0.3)
-    fig.suptitle(f"Örnek koşu — normal sınıf, tohum {s0}")
+    fig.suptitle(f"Örnek koşu — {dict(normal='normal sınıf', fault='arıza sınıfı')[cls0]}, tohum {s0}")
     fig.savefig(OUT / "example_timeseries.png", dpi=140)
     plt.close(fig)
 
@@ -246,6 +287,17 @@ def main() -> int:
                                           f"{items[k]['ci_hi']*sc:+.{d}f}]")
             print(f"  {name:>6s} | {lbl:<20s} ΔE {fmt('E')}  ΔP {fmt('P_mean', d=1)}  Δmaks|e| {fmt('max_abs_err')}"
                   f"  Δdoyum(üst+alt) %{fmt('sat_total_frac', 100, 2)}  Δbaşarı {fmt('success', 100, 0)} puan")
+    if "llm" in args.supervisors:
+        print("-" * W)
+        print("LLM çağrıları (koşu başına ortalama; önbellekten gelenler gecikme/maliyete girmez)")
+        for cls in args.classes:
+            R = [r for r in runs if r["supervisor"] == "llm" and r["disturbance_class"] == cls]
+            g = lambda k: float(np.nanmean([r[k] for r in R]))  # noqa: E731
+            print(f"  {cls:<7s} çağrı {g('llm_calls'):6.1f}  önbellek {g('llm_cache_hits'):5.1f}  hata "
+                  f"{g('llm_errors'):4.1f}  hold/set {g('llm_hold'):5.1f}/{g('llm_set'):5.1f}  gecikme ort/p95 "
+                  f"{g('llm_latency_mean_s'):5.1f}/{g('llm_latency_p95_s'):5.1f} s  token girdi/önbellek/çıktı "
+                  f"{g('llm_in_tokens'):.0f}/{g('llm_cache_read_tokens'):.0f}/{g('llm_out_tokens'):.0f}  "
+                  f"nominal maliyet {g('llm_cost_usd'):.2f} $")
     print("=" * W)
     print(f"Çıktılar: {OUT}")
     return 0

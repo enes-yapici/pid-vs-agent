@@ -235,6 +235,23 @@ class RuleSettings:
 
 
 @dataclass(frozen=True)
+class LLMSettings:
+    backend: str
+    claude_bin: str
+    model: str
+    effort: str
+    timeout_s: float
+    concurrency: int
+    max_retries: int
+    retry_wait_s: float
+    max_consecutive_errors: int
+    use_memory: bool
+    memory_path: str
+    cache_path: str
+    cache_mode: str
+
+
+@dataclass(frozen=True)
 class Config:
     reactor: ReactorParams
     nominal: Nominal
@@ -251,6 +268,7 @@ class Config:
     supervisor: SupervisorSettings
     safety_layer: SafetyLayerSettings
     rules: RuleSettings
+    llm: LLMSettings
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
@@ -287,4 +305,5 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
         rules=RuleSettings(target_C=tuple(raw["rules"]["target_C"]), hyst_C=tuple(raw["rules"]["hyst_C"]),
                            boost_C=raw["rules"]["boost_C"],
                            guard_sensitivity=tuple(raw["rules"]["guard_sensitivity"])),
+        llm=LLMSettings(**raw["llm"]),
     )

@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -70,16 +71,23 @@ def read_log(path) -> dict:
 
 
 class ResponseCache:
-    """İstek hash'i -> yanıt (JSONL, yalnız ekleme). mode: 'record' | 'replay' | 'off'."""
+    """İstek hash'i -> yanıt (JSONL, yalnız ekleme). mode: 'record' | 'replay' | 'off'.
+
+    Dosya adı .gz ile bitiyorsa gzip ile yazılır (ekleme kipinde çok üyeli gzip; okurken tek akış gibi okunur).
+    put() iş parçacığı güvenlidir (paralel LLM çağrıları)."""
 
     def __init__(self, path, mode: str = "record"):
+        if mode not in ("record", "replay", "off"):
+            raise ValueError(mode)
         self.path, self.mode = Path(path), mode
         self.data: dict[str, dict] = {}
-        if self.path.exists():
-            for line in self.path.read_text().splitlines():
-                if line.strip():
-                    rec = json.loads(line)
-                    self.data[rec["key"]] = rec["response"]
+        self._lock = threading.Lock()
+        if self.path.exists() and mode != "off":
+            with _open(self.path, "r") as f:
+                for line in f:
+                    if line.strip():
+                        rec = json.loads(line)
+                        self.data[rec["key"]] = rec["response"]
 
     @staticmethod
     def key(request: dict) -> str:
@@ -92,7 +100,9 @@ class ResponseCache:
         if self.mode != "record":
             return
         k = self.key(request)
-        self.data[k] = response
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "a") as f:
-            f.write(json.dumps({"key": k, "response": response}, default=_default, ensure_ascii=False) + "\n")
+        line = json.dumps({"key": k, "response": response}, default=_default, ensure_ascii=False) + "\n"
+        with self._lock:
+            self.data[k] = response
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with _open(self.path, "a") as f:
+                f.write(line)

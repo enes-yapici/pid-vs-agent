@@ -22,6 +22,9 @@ python scripts/run_supervisor_tune_rules.py    # phase 3a: rule supervisor grid 
 python scripts/run_supervisor_eval.py          # phase 3a: none / hold / rule on test seeds, paired CIs -> results/supervisor/eval_test/ (~10 s)
 python scripts/run_supervisor_guard_sensitivity.py  # margin_guard_C sweep on the development test (diagnostic only)
 python scripts/run_supervisor_select_guard.py  # picks margin_guard_C on val seeds (n=100), writes it into the TOML + rule_params.json (~2 min)
+python scripts/run_llm_build_memory.py         # phase 3b: memory notes from train-seed rule runs -> results/llm/memory.md (~10 s, no LLM)
+python scripts/run_supervisor_eval.py --supervisors none rule llm --seeds train --subset 1000 1001 1002 --tag llm_pilot_train
+                                               # phase 3b pilot via `claude -p` (user's Claude plan; ~450 calls, ~20 min)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -100,6 +103,13 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - **SafetyLayer:** applies bounds, then a margin guard (always on), then a production guard P̂ ≥ P_nom. The production guard is waived only while a safety trigger is active (margin_low or sat_long), and every waiver is logged. Proposals that fail a guard are projected to the nearest admissible grid point.
   - **Varying F/V and T_sp:** `SimBatch.F_V_t` and `T_sp_t` carry time-varying values, and metrics then use flow-weighted integrals. With constant values the old code path runs unchanged.
   - **Movement metrics:** `n_T_sp_changes`, `n_F_V_changes`, and `TV_T_sp` / `TV_F_V` (total absolute variation of the applied values).
+- **Phase 3b LLM supervisor** (`supervisor/llm_agent.py`, `llm_prompt.py`, `memory.py`, config `[llm]`):
+  - `LLMSupervisor` replaces only the decision function; PID, safety layer, ramp, triggers and decision times are unchanged.
+  - Backends implement `complete(system, user, schema) -> dict`. `ClaudeCLIBackend` runs `claude -p` (the user's Claude plan, **no Anthropic API key**). `CallableBackend` is the fake used by tests; no test may call the CLI or an API. Ollama is planned as a later backend.
+  - Isolation of `claude -p`: empty temp cwd, `--tools ""`, `--safe-mode`, `--strict-mcp-config`, `--no-session-persistence`, parent-session env vars stripped. A probe confirmed no CLAUDE.md, files, memory or git info reach the agent.
+  - The user message is the `Observation` without `limits` (those are in the system prompt), rounded and key-sorted, so the cache key is deterministic.
+  - `Decision.hold=True` keeps the current targets like `None` but logs rationale/meta. LLM errors become holds; `max_consecutive_errors` in a row raises `LLMUnavailable` instead of silently holding.
+  - Memory is built deterministically from **train seeds only** (main rule + rule variants with larger targets, to cover the margin range).
 - **Log policy (rule):**
   - Rule and hold logs are deterministic and reproducible, so they are gitignored.
   - **LLM logs are not reproducible. Never gitignore them; always write them compressed (`compress_logs=True` → `.jsonl.gz`) and commit them.** The same applies to the LLM `ResponseCache`.
