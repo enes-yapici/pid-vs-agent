@@ -18,7 +18,19 @@
   3014,
   3015,
   3016,
-  3017
+  3017,
+  3018,
+  3019,
+  3020,
+  3021,
+  3022,
+  3023,
+  3024,
+  3025,
+  3026,
+  3027,
+  3028,
+  3029
  ],
  "sessions": [
   {
@@ -53,7 +65,25 @@
    ],
    "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (300) doldu; ko\u015fu durduruldu",
    "n_done": 18
+  },
+  {
+   "max_calls": 340,
+   "backend_calls": 340,
+   "stopped_in": [
+    3024,
+    3025,
+    3026
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (340) doldu; ko\u015fu durduruldu",
+   "n_done": 24
+  },
+  {
+   "max_calls": 180,
+   "backend_calls": 176,
+   "stopped_in": null,
+   "reason": "t\u00fcm tohumlar bitti",
+   "n_done": 30
   }
  ],
- "next_seed": 3018
+ "next_seed": null
 }
