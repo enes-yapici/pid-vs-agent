@@ -1,0 +1,41 @@
+{
+ "done": [
+  [
+   "normal",
+   4000
+  ],
+  [
+   "normal",
+   4001
+  ],
+  [
+   "normal",
+   4002
+  ]
+ ],
+ "sessions": [
+  {
+   "max_calls": 200,
+   "backend_calls": 200,
+   "stopped_in": [
+    "fault",
+    [
+     4000,
+     4001,
+     4002
+    ]
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (200) doldu; ko\u015fu durduruldu",
+   "n_done": 3
+  }
+ ],
+ "n_seeds": 30,
+ "next": [
+  "fault",
+  [
+   4000,
+   4001,
+   4002
+  ]
+ ]
+}

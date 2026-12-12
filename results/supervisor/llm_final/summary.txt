@@ -1,0 +1,11 @@
+FİNAL kıyas (llm_final) — biten LLM birimleri: normal 3/30, fault 0/30
+
+[normal] n = 3
+             başarı [%95 GA]       E       P  maks|e|  üst doy  alt doy  #ΔT_sp  TV F/V
+  none     3/3  [0.44, 1.00]   51.08   154.3     0.29    0.00%    0.00%     0.0     0.0
+  rule     3/3  [0.44, 1.00]   49.17   166.7     0.48    0.00%    0.00%    59.7    36.9
+   llm     3/3  [0.44, 1.00]   50.45   159.8     0.65    0.00%    0.00%    22.7     8.1
+  llm − none: ΔE -0.63 [-1.64, +0.05]  ΔP +5.5 [+4.1, +7.6]  Δmaks|e| +0.32 [+0.24, +0.37]  Δdoyum% +0.00 [+0.00, +0.00]
+  rule − none: ΔE -1.91 [-3.07, -1.25]  ΔP +12.4 [+8.3, +17.6]  Δmaks|e| +0.16 [+0.09, +0.21]  Δdoyum% +0.00 [+0.00, +0.00]
+  llm − rule: ΔE +1.28 [+0.95, +1.47]  ΔP -6.9 [-10.0, -4.2]  Δmaks|e| +0.16 [+0.14, +0.17]  Δdoyum% +0.00 [+0.00, +0.00]
+  LLM (normal): gerçek çağrı/tohum 39.0, önbellekten 0.0, hata 0, gecikme ort 6.6 s

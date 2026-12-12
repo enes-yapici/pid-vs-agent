@@ -28,6 +28,9 @@ python scripts/run_supervisor_eval.py --supervisors none rule llm --seeds train 
 python scripts/run_llm_val.py --llm-max-calls N
                                                # phase 3b val runs (normal class), chunked + resumable; stops at the call cap and
                                                # records progress; rerun to continue (interrupted seeds replay from the cache)
+python scripts/run_llm_final.py --final --llm-max-calls N
+                                               # phase 3b FINAL: final_test 4000–4029, none/rule/llm, normal+fault; chunked +
+                                               # resumable like run_llm_val.py (normal before fault per group, shared cache)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
