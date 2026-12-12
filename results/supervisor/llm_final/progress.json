@@ -1,6 +1,30 @@
 {
  "done": [
   [
+   "fault",
+   4000
+  ],
+  [
+   "fault",
+   4001
+  ],
+  [
+   "fault",
+   4002
+  ],
+  [
+   "fault",
+   4003
+  ],
+  [
+   "fault",
+   4004
+  ],
+  [
+   "fault",
+   4005
+  ],
+  [
    "normal",
    4000
   ],
@@ -11,6 +35,18 @@
   [
    "normal",
    4002
+  ],
+  [
+   "normal",
+   4003
+  ],
+  [
+   "normal",
+   4004
+  ],
+  [
+   "normal",
+   4005
   ]
  ],
  "sessions": [
@@ -27,15 +63,29 @@
    ],
    "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (200) doldu; ko\u015fu durduruldu",
    "n_done": 3
+  },
+  {
+   "max_calls": 280,
+   "backend_calls": 280,
+   "stopped_in": [
+    "normal",
+    [
+     4006,
+     4007,
+     4008
+    ]
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (280) doldu; ko\u015fu durduruldu",
+   "n_done": 12
   }
  ],
  "n_seeds": 30,
  "next": [
-  "fault",
+  "normal",
   [
-   4000,
-   4001,
-   4002
+   4006,
+   4007,
+   4008
   ]
  ]
 }
