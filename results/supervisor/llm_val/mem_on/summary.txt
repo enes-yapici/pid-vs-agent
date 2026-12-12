@@ -1,9 +1,9 @@
-LLM val koşuları (mem_on), normal sınıf — biten tohum: 3/30
+LLM val koşuları (mem_on), normal sınıf — biten tohum: 18/30
              başarı [%95 GA]       E       P  maks|e|   doyum  #ΔT_sp  TV F/V
-  none     3/3  [0.44, 1.00]   51.75   153.8     0.40   0.00%     0.0     0.0
-  rule     3/3  [0.44, 1.00]   49.21   168.1     0.54   0.00%    69.3    39.0
-   llm     3/3  [0.44, 1.00]   50.71   160.0     0.53   0.00%    25.0    12.3
-  llm − none: ΔE -1.04 [-1.38, -0.44]  ΔP +6.2 [+4.5, +7.3]
-  llm − rule: ΔE +1.50 [+1.29, +1.67]  ΔP -8.2 [-9.5, -6.2]
-  rule − none: ΔE -2.54 [-2.96, -1.73]  ΔP +14.4 [+10.7, +16.4]
-  LLM: çağrı/tohum 38.0 (önbellek 0.0), hata 0, gecikme ort 5.1 s, nominal maliyet 2.99 $ toplam
+  none    15/18 [0.61, 0.94]   50.23   154.7     0.76   1.89%     0.0     0.0
+  rule    18/18 [0.82, 1.00]   49.06   164.7     0.95   0.01%    56.9    29.9
+   llm    18/18 [0.82, 1.00]   50.43   159.4     0.68   0.00%    23.4     8.3
+  llm − none: ΔE +0.20 [-0.56, +0.98]  ΔP +4.7 [+3.5, +6.0]
+  llm − rule: ΔE +1.37 [+1.20, +1.56]  ΔP -5.3 [-7.0, -3.5]
+  rule − none: ΔE -1.17 [-1.89, -0.45]  ΔP +10.0 [+7.1, +13.0]
+  LLM: çağrı/tohum 28.6 (önbellek 9.4), hata 0, gecikme ort 6.1 s, nominal maliyet 14.33 $ toplam
