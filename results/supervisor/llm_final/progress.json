@@ -25,6 +25,102 @@
    4005
   ],
   [
+   "fault",
+   4006
+  ],
+  [
+   "fault",
+   4007
+  ],
+  [
+   "fault",
+   4008
+  ],
+  [
+   "fault",
+   4009
+  ],
+  [
+   "fault",
+   4010
+  ],
+  [
+   "fault",
+   4011
+  ],
+  [
+   "fault",
+   4012
+  ],
+  [
+   "fault",
+   4013
+  ],
+  [
+   "fault",
+   4014
+  ],
+  [
+   "fault",
+   4015
+  ],
+  [
+   "fault",
+   4016
+  ],
+  [
+   "fault",
+   4017
+  ],
+  [
+   "fault",
+   4018
+  ],
+  [
+   "fault",
+   4019
+  ],
+  [
+   "fault",
+   4020
+  ],
+  [
+   "fault",
+   4021
+  ],
+  [
+   "fault",
+   4022
+  ],
+  [
+   "fault",
+   4023
+  ],
+  [
+   "fault",
+   4024
+  ],
+  [
+   "fault",
+   4025
+  ],
+  [
+   "fault",
+   4026
+  ],
+  [
+   "fault",
+   4027
+  ],
+  [
+   "fault",
+   4028
+  ],
+  [
+   "fault",
+   4029
+  ],
+  [
    "normal",
    4000
   ],
@@ -47,6 +143,102 @@
   [
    "normal",
    4005
+  ],
+  [
+   "normal",
+   4006
+  ],
+  [
+   "normal",
+   4007
+  ],
+  [
+   "normal",
+   4008
+  ],
+  [
+   "normal",
+   4009
+  ],
+  [
+   "normal",
+   4010
+  ],
+  [
+   "normal",
+   4011
+  ],
+  [
+   "normal",
+   4012
+  ],
+  [
+   "normal",
+   4013
+  ],
+  [
+   "normal",
+   4014
+  ],
+  [
+   "normal",
+   4015
+  ],
+  [
+   "normal",
+   4016
+  ],
+  [
+   "normal",
+   4017
+  ],
+  [
+   "normal",
+   4018
+  ],
+  [
+   "normal",
+   4019
+  ],
+  [
+   "normal",
+   4020
+  ],
+  [
+   "normal",
+   4021
+  ],
+  [
+   "normal",
+   4022
+  ],
+  [
+   "normal",
+   4023
+  ],
+  [
+   "normal",
+   4024
+  ],
+  [
+   "normal",
+   4025
+  ],
+  [
+   "normal",
+   4026
+  ],
+  [
+   "normal",
+   4027
+  ],
+  [
+   "normal",
+   4028
+  ],
+  [
+   "normal",
+   4029
   ]
  ],
  "sessions": [
@@ -77,15 +269,71 @@
    ],
    "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (280) doldu; ko\u015fu durduruldu",
    "n_done": 12
+  },
+  {
+   "max_calls": 450,
+   "backend_calls": 450,
+   "stopped_in": [
+    "normal",
+    [
+     4015,
+     4016,
+     4017
+    ]
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (450) doldu; ko\u015fu durduruldu",
+   "n_done": 30
+  },
+  {
+   "max_calls": 450,
+   "backend_calls": 122,
+   "stopped_in": [
+    "normal",
+    [
+     4018,
+     4019,
+     4020
+    ]
+   ],
+   "reason": "art arda 6 LLM hatas\u0131; son hata: CLI hatas\u0131: success: You've hit your 5-hour limit \u00b7 resets 4:10pm (Europe/Istanbul)",
+   "n_done": 36
+  },
+  {
+   "max_calls": 450,
+   "backend_calls": 450,
+   "stopped_in": [
+    "fault",
+    [
+     4024,
+     4025,
+     4026
+    ]
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (450) doldu; ko\u015fu durduruldu",
+   "n_done": 51
+  },
+  {
+   "max_calls": 200,
+   "backend_calls": 200,
+   "stopped_in": [
+    "fault",
+    [
+     4027,
+     4028,
+     4029
+    ]
+   ],
+   "reason": "\u00e7a\u011fr\u0131 tavan\u0131 (200) doldu; ko\u015fu durduruldu",
+   "n_done": 57
+  },
+  {
+   "max_calls": 100,
+   "backend_calls": 3,
+   "stopped_in": null,
+   "reason": "t\u00fcm birimler bitti",
+   "n_done": 60
   }
  ],
  "n_seeds": 30,
- "next": [
-  "normal",
-  [
-   4006,
-   4007,
-   4008
-  ]
- ]
+ "next": null
 }
