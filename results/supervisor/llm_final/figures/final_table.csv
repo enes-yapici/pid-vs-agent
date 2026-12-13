@@ -1,0 +1,22 @@
+figure,group,controller,n,sat_hi_pct_mean,ci_lo,ci_hi,max,dE_mean,mean,E_mean
+energy_diff,Normal işletme,Kural,30,,-2.415,-1.159,,-1.781,,
+energy_diff,Normal işletme,LLM ajanı,30,,-0.959,0.282,,-0.344,,
+energy_diff,Arıza: soğutma kaybı,Kural,14,,-2.662,-0.767,,-1.673,,
+energy_diff,Arıza: soğutma kaybı,LLM ajanı,14,,-0.945,0.764,,-0.08,,
+energy_diff,Arıza: ön ısıtıcı,Kural,16,,-1.077,0.174,,-0.437,,
+energy_diff,Arıza: ön ısıtıcı,LLM ajanı,16,,0.086,1.486,,0.795,,
+sat_hi_pct,preheater,Sabit PID,16,,,,42.2222,,17.2092,
+sat_hi_pct,preheater,Kural,16,,,,8.6806,,1.9097,
+sat_hi_pct,preheater,LLM ajanı,16,,,,8.125,,1.072,
+max_abs_err,preheater,Sabit PID,16,,,,4.754,,2.0592,
+max_abs_err,preheater,Kural,16,,,,1.6066,,0.9903,
+max_abs_err,preheater,LLM ajanı,16,,,,1.2833,,0.9652,
+sat_hi_pct,cooling_loss,Sabit PID,14,,,,9.5139,,0.6845,
+sat_hi_pct,cooling_loss,Kural,14,,,,0.1389,,0.0248,
+sat_hi_pct,cooling_loss,LLM ajanı,14,,,,0.0,,0.0,
+max_abs_err,cooling_loss,Sabit PID,14,,,,1.2375,,0.4223,
+max_abs_err,cooling_loss,Kural,14,,,,0.6021,,0.5055,
+max_abs_err,cooling_loss,LLM ajanı,14,,,,0.7454,,0.5679,
+preheater_tradeoff,preheater,Sabit PID,16,17.209,,,,,,49.38
+preheater_tradeoff,preheater,Kural,16,1.91,,,,,,48.943
+preheater_tradeoff,preheater,LLM ajanı,16,1.072,,,,,,50.175

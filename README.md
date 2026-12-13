@@ -218,6 +218,7 @@ python scripts/run_llm_build_memory.py                                     # haf
 python scripts/run_llm_val.py --llm-max-calls 200                          # val 3000–3029, normal sınıf
 python scripts/run_llm_final.py --final --llm-max-calls 200                # final 4000–4029, normal + arıza
 python scripts/run_llm_final.py --final --report-only                      # yalnız rapor (LLM çağrısı yok)
+python scripts/run_llm_figures.py                                          # final grafikleri (LLM çağrısı yok)
 ```
 
 ### Doğrulama (val 3000–3029, normal sınıf, n = 30)
@@ -262,6 +263,14 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor ve E yapay olarak dü
 - **Soğutma kaybı (n = 14):** Üç denetleyici de rahat geçiyor. LLM'in E farkı −0,08 [−0,94; +0,76].
 
 <sub>Kaynak: `results/supervisor/llm_final/summary.txt`, `runs.csv`. Toplam 1.705 `claude -p` çağrısı (7 oturum); tamamlanan 60 birimde LLM hatası yok. Bir oturumdaki plan limiti hataları, yarım kalıp baştan koşulan birimde kaldı.</sub>
+
+**Grafikler** (`python scripts/run_llm_figures.py`, LLM çağrısı yok; ayrıntılı yorum `RESULTS.md` §5'te):
+
+![Sabit PID'e göre enerji farkı](results/supervisor/llm_final/figures/energy_diff.png)
+
+![Arıza sınıfında doyum ve maks.|e|](results/supervisor/llm_final/figures/fault_sat_err.png)
+
+![Ön ısıtıcı arızasında enerji–güvenlik takası](results/supervisor/llm_final/figures/preheater_tradeoff.png)
 
 ### Bulgular
 

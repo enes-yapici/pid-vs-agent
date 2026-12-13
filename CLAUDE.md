@@ -31,6 +31,7 @@ python scripts/run_llm_val.py --llm-max-calls N
 python scripts/run_llm_final.py --final --llm-max-calls N
                                                # phase 3b FINAL: final_test 4000–4029, none/rule/llm, normal+fault; chunked +
                                                # resumable like run_llm_val.py (normal before fault per group, shared cache)
+python scripts/run_llm_figures.py              # phase 3b final figures from existing results (no LLM) -> results/supervisor/llm_final/figures/
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```

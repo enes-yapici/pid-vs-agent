@@ -4,7 +4,7 @@ Bütün sayılar `results/` altındaki CSV dosyalarından alındı. Her tablonun
 
 - **Birimler:** E [kJ/mol B], P [mol B/sa], Q̇K [kJ/sa], F/V [1/sa], sıcaklık [°C].
 - **Aşama 2–3 senaryosu:** ε = 0,8, normal ve arıza bozucu sınıfları.
-- **Tohum kümeleri:** eğitim 1000–1009, doğrulama 3000–3099 (n = 100), geliştirme testi 2000–2029 (n = 30), final test 4000–4029 (n = 30; henüz kullanılmadı). Tablolarda "test" geliştirme testi demek.
+- **Tohum kümeleri:** eğitim 1000–1009, doğrulama 3000–3099 (n = 100), geliştirme testi 2000–2029 (n = 30), final test 4000–4029 (n = 30; yalnızca Aşama 3b final kıyasında, bir kez). Tablolarda "test" geliştirme testi demek.
 - **Güven aralıkları (GA):** %95; başarı için Wilson, farklar için eşleştirilmiş bootstrap.
 
 ---
@@ -103,4 +103,99 @@ Karşılaştırılan denetleyiciler:
 - **Seçilen eşikte kazanç:** Kural, sabit PID'e göre mol B başına enerjiyi yaklaşık %3,5 düşürüyor ve üretimi yaklaşık %8 artırıyor. Ön ısıtıcı arızasındaki doyumu da büyük ölçüde azaltıyor; bu arızada E farkının güven aralığı 0'ı kapsıyor.
 - **Sabit PID'in kendisi de sınırda:** Doğrulamada 89/100 ile %95 ölçütünü kaçırıyor. Kural tabanlı denetleyicinin güvenlik avantajı bu yüzden yalnızca enerjiyle sınırlı değil.
 - **Denetleyici çok hareketli:** Koşu başına yaklaşık 52 hedef değişikliği yapıyor. Aşama 3b'deki API çağrı sayısı ve maliyeti için bu önemli.
-- **Final kıyas henüz yapılmadı:** Hiç kullanılmamış 4000–4029 tohumlarında, 3b ajanlarıyla birlikte bir kez yapılacak.
+- **Final kıyas:** 4000–4029 tohumlarında, LLM ajanıyla birlikte bir kez yapıldı (bkz. §5).
+
+## 5. LLM ajanı denetleyici (Aşama 3b)
+
+**Ana mesaj: LLM ne zaman değer?**
+- **Dengeli işletmede kural yeter.** Basit kural tabanlı denetleyici, LLM ajanından tutarlı biçimde daha az enerji harcıyor (yaklaşık 1,4 kJ/mol B). LLM ise sabit PID'e göre anlamlı bir enerji kazancı sağlamıyor.
+- **LLM'in artısı arızada.** Ön ısıtıcı arızasında en düşük doyumu ve en küçük en kötü sapmayı LLM veriyor.
+- **Bu artı enerjiyle ödeniyor.** LLM payı korumanın üstünde tutan muhafazakâr bir strateji izliyor. Daha büyük pay hedefli bir kural da benzer bir etki verebilir; bu final testte denenmedi.
+
+**Kurulum:**
+- LLM, kuralın yerine geçen tek bileşen; PID, güvenlik katmanı (`margin_guard_C` = 2,0 °C), rampa, tetikleyiciler, karar anları ve gözlem kuralla aynı.
+- Model: Claude Opus 5.5, effort low; Claude Code'un `claude -p` komutuyla, yalıtılmış çağrılar.
+- Hafıza açık: yalnızca eğitim tohumlarından üretilen deterministik notlar.
+- Yapılandırma, val sonuçları görülmeden sabitlendi; final sonuçlarına bakılarak hiçbir ayar değiştirilmedi.
+- Ayrıntılı yöntem README'de: Aşama 3b bölümü.
+
+### 5.1 Doğrulama (val 3000–3029, normal sınıf, n = 30)
+
+| | Başarı [%95 GA] | E | ΔE, sabit PID'e göre [%95 GA] | P |
+|---|---|---|---|---|
+| Sabit PID | 25/30 [0,66; 0,93] | 50,62 | — | 154,2 |
+| Kural | 30/30 [0,89; 1,00] | 49,08 | −1,54 [−2,19; −0,90] | 165,7 |
+| LLM | 30/30 [0,89; 1,00] | 50,60 | −0,03 [−0,72; +0,66] | 159,8 |
+
+<sub>Kaynak: `results/supervisor/llm_val/mem_on/summary.txt`, `runs.csv`. Val, bütçe nedeniyle 30 tohuma indirildi ve seçim için değil, final öncesi kontrol olarak kullanıldı. 1.216 çağrı, LLM hatası yok.</sub>
+
+Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor; bu tohumlarda E'si yapay olarak düşük çıkıyor. Bu 5 tohum çıkarıldığında, sabit PID'in başarılı olduğu 25 tohumda fark:
+- kural: −1,99 [−2,66; −1,38]
+- LLM: −0,57 [−1,22; +0,05]
+
+### 5.2 Final kıyas (final_test 4000–4029, n = 30, tek sefer)
+
+![Sabit PID'e göre enerji farkı](results/supervisor/llm_final/figures/energy_diff.png)
+
+**Normal sınıf.** Başarı ölçütü: maks.|e| ≤ 1 °C ve doyum ≤ %1.
+
+| | Başarı [%95 GA] | E | ΔE [%95 GA] | ΔP | maks.\|e\| | Hedef değişikliği / koşu | TV F/V |
+|---|---|---|---|---|---|---|---|
+| Sabit PID | 28/30 [0,79; 0,98] | 50,94 | — | — | 0,62 | 0 | 0 |
+| Kural | 30/30 [0,89; 1,00] | 49,16 | **−1,78** [−2,42; −1,16] | +12,6 | 0,73 | 54,5 | 29,9 |
+| LLM | 30/30 [0,89; 1,00] | 50,59 | **−0,34** [−0,96; +0,28] | +5,9 | 0,79 | 23,9 | 10,0 |
+
+**Arıza sınıfı.** Başarı ölçütü: maks.|e| ≤ 5 °C. Üç denetleyici de 30/30 başarılı.
+
+| | E | ΔE [%95 GA] | Üst doyum (ön ısıtıcı, n = 16) | maks.\|e\| en kötü (ön ısıtıcı) | ΔE ön ısıtıcı | ΔE soğutma kaybı (n = 14) |
+|---|---|---|---|---|---|---|
+| Sabit PID | 50,02 | — | %17,2 | 4,75 | — | — |
+| Kural | 49,01 | **−1,01** [−1,65; −0,44] | %1,91 | 1,61 | −0,44 [−1,08; +0,17] | −1,67 [−2,66; −0,77] |
+| LLM | 50,41 | **+0,39** [−0,19; +0,94] | **%1,07** | **1,28** | +0,80 [+0,09; +1,49] | −0,08 [−0,94; +0,76] |
+
+![Arıza sınıfında doyum ve maks.|e|](results/supervisor/llm_final/figures/fault_sat_err.png)
+
+![Ön ısıtıcı arızasında enerji–güvenlik takası](results/supervisor/llm_final/figures/preheater_tradeoff.png)
+
+<sub>Kaynak: `results/supervisor/llm_final/summary.txt`, `runs.csv`. Grafiklerin sayıları `results/supervisor/llm_final/figures/final_table.csv` dosyasında; grafikler `python scripts/run_llm_figures.py` ile, LLM çağrısı yapılmadan üretildi. Toplam 1.705 çağrı (7 oturum); tamamlanan 60 birimde LLM hatası yok. ΔE'ler sabit PID'e göre, eşleştirilmiş.</sub>
+
+**Ön ısıtıcı arızasında LLM ile kural arasındaki eşleştirilmiş farklar:**
+- toplam doyum: −0,84 puan [−1,39; −0,36]
+- E: +1,23 [+1,10; +1,37] kJ/mol B
+- maks.|e| ortalaması: −0,03 [−0,13; +0,08]; ortalamada fark yok, yalnızca en kötü durum daha iyi.
+
+### 5.3 Bulgular
+
+1. **Güvenlik:**
+   - Kural ve LLM, final testte iki sınıfta da 60/60 başarılı.
+   - Nominal noktadaki sabit PID normal sınıfta 28/30 başarılı. Val'de 25/30, Aşama 3a'nın n = 100'lük val'inde 89/100'dü; yani %95 ölçütünü güvenilir biçimde sağlamıyor.
+2. **Dengeli işletme (normal sınıf ve soğutma kaybı):**
+   - Kural yaklaşık 1,7–1,8 kJ/mol B tasarruf ediyor ve üretimi yaklaşık %8 artırıyor.
+   - LLM'in tasarrufu ise güven aralığı içinde sıfır.
+   - Burada LLM'e gerek yok: daha basit, deterministik ve bedava olan kural daha iyi.
+3. **Ön ısıtıcı arızası:**
+   - LLM, kuraldan anlamlı biçimde daha az doyuma giriyor ve en kötü sapmayı 1,61'den 1,28 °C'ye indiriyor.
+   - LLM, arızayı T0 düşüşünden gerekçesinde kendisi teşhis ediyor.
+   - Bunun bedeli enerji: LLM bu arızada sabit PID'den bile daha fazla enerji harcıyor (+0,80).
+4. **Sebep: muhafazakâr strateji.**
+   - LLM'in uyguladığı tahmini pay medyanı 2,5 °C; koruma eşiği 2,0 °C. Kural ise korumaya yaslanıyor.
+   - Güvenlik katmanı LLM'e nadiren müdahale etti: 2.455 karardan 27'sinde.
+   - LLM hedefleri kuraldan yaklaşık 2,3 kat daha seyrek değiştiriyor ve F/V'yi yaklaşık üç kat daha az oynatıyor. Bu, daha sakin bir işletme sağlıyor.
+5. **Maliyet:**
+   - Koşu başına yaklaşık 34 çağrı (normal); arıza koşularında yaklaşık 12, çünkü arıza öncesi kararlar önbellekten geliyor.
+   - Çağrı başına yaklaşık 6 s gecikme. 10 dakikalık karar aralığına sığıyor.
+   - Final tek başına 1.705 çağrı ve yaklaşık 7 adet 5 saatlik plan penceresi sürdü.
+
+**Pratik öneri:**
+- Varsayılan denetleyici kural tabanlı olmalı.
+- LLM'in değer kattığı yer, sürecin olağan dışına çıktığı anlar: arıza belirtileri (T0 sıçraması, uzun doyum). Burada LLM, temkinli bir ikinci görüş ya da olay tetiklemeli bir danışman olarak düşünülebilir.
+- Bu hibrit düzen bu projede test edilmedi; bir sonraki adım olarak önerilir.
+
+### 5.4 Sınırlar
+
+- **Tek yapılandırma:** Tek model, tek effort düzeyi, tek prompt ve tek hafıza tasarımı test edildi; hafıza açık/kapalı kıyası yapılmadı. Prompt değişirse LLM'in agresifliği de değişebilir.
+- **Adil alternatif test edilmedi:** LLM'in arızadaki artısının bir kısmı yalnızca daha büyük pay tutmasından gelebilir. Eğitim tohumlarındaki hafıza tablosunda (`results/llm/memory.md`), hedefi 2,5 ve 3,0 °C olan kural varyantları arıza sınıfında %0,8 ve %0,3 üst doyum, 50,3 ve 51,1 kJ/mol B enerji veriyor. Yani daha büyük hedefli bir kural da benzer bir güvenlik–enerji noktasına ulaşabilir. Bu varyantlar final testte koşulmadı.
+- **Küçük n:** n = 30'da %95 başarı ölçütü dar ayrışıyor (Wilson alt sınırı 0,89). Alt gruplar küçük (14 ve 16).
+- **Bağımlı sınıflar:** Aynı tohumun normal ve arıza koşuları yanıt önbelleğini paylaşıyor. Arıza öncesi kararlar iki sınıfta aynı olduğu için sınıflar bağımsız değil.
+- **Yeniden üretilebilirlik:** LLM kararları deterministik değil. Commit'lenmiş önbellekle koşular birebir yeniden oynatılabilir. Yeni bir koşu kararları bir ray adımı kadar farklı verebilir, ama ölçülen koşu düzeyi E farkı ≤ 0,03 kJ/mol B.
+- **Ortak bilgi düzeyi:** Kural ve LLM aynı model tabanlı tahminciyi (nominal cA0) ve aynı ray adaylarını görüyor. Sonuç bu bilgi düzeyi için geçerli.
