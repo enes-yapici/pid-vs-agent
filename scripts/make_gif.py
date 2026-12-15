@@ -11,7 +11,8 @@ Her kol, kayıtlı final metrikleriyle (E, üst doyum, maks.|e|, başarı) bireb
 LLM-3b -> results/supervisor/llm_final/runs.csv.
 Paneller (zamanla akar; dk): 1) T ve uygulanan hedef T_sp, ±1 °C başarı bandı  2) ceket ısı yükü Q̇K ve üst sınır 0
 3) gözlenen pay (2 dk ort.) ve güvenlik eşiği  4) besleme sıcaklığı T0. Doyum aralıkları gölgeli (zamanla açılır);
-arıza sınıfında arıza başlangıç/bitişi işaretli. Denetleyicili kollarda son karar başlıkta, LLM-3b'de kısa gerekçe
+arıza sınıfında arıza başlangıç/bitişi kesikli çizgiyle işaretli (bozucu üretecinden, tohumdan). Başarı metni ve
+±1 °C bandın etiketi sınıfa göre: normal sınıfta maks.|e| ≤ 1 °C ve doyum ≤ %1; arıza sınıfında maks.|e| ≤ 5 °C (doyum ayrıca). Denetleyicili kollarda son karar başlıkta, LLM-3b'de kısa gerekçe
 alt yazıda. Tüm GIF'ler ortak eksen aralıklarıyla çizilir (görsel kıyas için).
 Çıktı: figures/<sıra>_<kol>_<tohum>_<sınıf>.gif
 """
@@ -158,6 +159,12 @@ def render(controller, seed, cls, cfg, S, m, decisions, lim, step, fps, dpi):
         if fault:
             a.axvline(fault["t_start"] * 60, color=INK, lw=1.0, ls=(0, (2, 2)))
             a.axvline(fault["t_end"] * 60, color=INK2, lw=0.8, ls=(0, (2, 2)))
+    if fault:
+        ftxt = {"preheater": "ön ısıtıcı arızası", "cooling_loss": "soğutma kaybı"}.get(fault["type"], fault["type"])
+        a4.text(fault["t_start"] * 60, 1.0, f" {ftxt} başlar", transform=a4.get_xaxis_transform(), fontsize=8,
+                color=INK, va="top", ha="left")
+        a4.text(fault["t_end"] * 60, 1.0, " biter", transform=a4.get_xaxis_transform(), fontsize=8, color=INK2,
+                va="top", ha="left")
     band = a1.fill_between([], [], [], color="#d9d9d9", alpha=0.6, lw=0, label=f"başarı bandı ±{sf.max_abs_err:g} °C")
     band.remove()
     lsp, = a1.plot([], [], color=INK2, lw=1.2, ls="--", label="hedef T_sp")
@@ -166,8 +173,10 @@ def render(controller, seed, cls, cfg, S, m, decisions, lim, step, fps, dpi):
     a1.set_ylim(*lim["T"])
     sat_patch = plt.Rectangle((0, 0), 1, 1, color=C_SAT, alpha=0.25)
     band_patch = plt.Rectangle((0, 0), 1, 1, color="#d9d9d9", alpha=0.6)
+    band_label = (f"başarı bandı ±{sf.max_abs_err:g} °C" if cls == "normal"
+                  else f"±{sf.max_abs_err:g} °C (normal sınıf ölçütü)")
     a1.legend([band_patch, lsp, lT, sat_patch],
-              [f"başarı bandı ±{sf.max_abs_err:g} °C", "hedef T_sp", "reaktör sıcaklığı T",
+              [band_label, "hedef T_sp", "reaktör sıcaklığı T",
                "PID doyumda (Q̇K üst sınırda)"], loc="lower left", fontsize=8, ncols=4, frameon=False)
     a2.axhline(cfg.limits.Q_K_max, color=C_SAT, lw=1.2)
     a2.text(t[-1], cfg.limits.Q_K_max, "üst sınır Q̇K = 0 (ısıtma yok)", ha="right", va="bottom", fontsize=8,
@@ -201,8 +210,10 @@ def render(controller, seed, cls, cfg, S, m, decisions, lim, step, fps, dpi):
     if frames[-1] != N:
         frames.append(N)
     frames += [N] * int(2.5 * fps)
-    head = (f"{label} — tohum {seed} ({'3b final, ' if 4000 <= seed < 4030 else ''}{cls} sınıf)"
-            + (f"; arıza: {fault['type']}" if fault else "; bu koşuda arıza yok"))
+    cls_tr = {"normal": "normal sınıf", "fault": "arıza sınıfı"}[cls]
+    head = (f"{label} — tohum {seed} ({'3b final, ' if 4000 <= seed < 4030 else ''}{cls_tr})"
+            + (f"; arıza: {dict(preheater='ön ısıtıcı', cooling_loss='soğutma kaybı').get(fault['type'], fault['type'])} "
+               f"({fault['t_start'] * 60:.0f}–{fault['t_end'] * 60:.0f}. dk)" if fault else "; bu koşuda arıza yok"))
 
     def draw(n):
         while dyn:
@@ -231,12 +242,13 @@ def render(controller, seed, cls, cfg, S, m, decisions, lim, step, fps, dpi):
             if caption is not None:
                 r = (d.get("rationale") or "").replace("\n", " ")
                 r = r if len(r) <= 170 else r[:167].rstrip() + "…"
-                caption.set_text("LLM gerekçesi: " + "\n".join(textwrap.wrap(r, 115)))
+                caption.set_text("\n".join(textwrap.wrap("LLM gerekçesi: " + r, 108)))
         line3 = ""
         if n == N:
             ok = bool(m["success"])
-            line3 = (f"→ {'BAŞARILI' if ok else 'BAŞARISIZ'}  (ölçüt: maks.|e| ≤ {sf.max_abs_err:g} °C ve doyum ≤ "
-                     f"%{100 * sf.max_sat_frac:g})")
+            crit = (f"ölçüt: maks.|e| ≤ {sf.max_abs_err:g} °C ve doyum ≤ %{100 * sf.max_sat_frac:g}" if cls == "normal"
+                    else f"arıza sınıfı ölçütü: maks.|e| ≤ {sf.fault_max_abs_err:g} °C; doyum ayrıca raporlanır")
+            line3 = f"→ {'BAŞARILI' if ok else 'BAŞARISIZ'}  ({crit})"
         title.set_text(head + "\n" + line2 + "\n" + line3)
         return []
 
