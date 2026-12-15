@@ -143,7 +143,8 @@ class DisturbanceSettings:
 
 @dataclass(frozen=True)
 class SeedSettings:
-    """train: ayar | val: seçim | test: geliştirme testi (2000–2029) | final_test: yalnız final kıyas."""
+    """train: ayar | val: seçim | test: geliştirme testi (2000–2029) | final_test: yalnız final kıyas (3b) |
+    hybrid_calib: 3c kalibrasyonu | hybrid_test: 3c hipotez testi (tek sefer)."""
     train_start: int
     n_train: int
     test_start: int
@@ -152,6 +153,10 @@ class SeedSettings:
     n_val: int
     final_test_start: int
     n_final_test: int
+    hybrid_calib_start: int
+    n_hybrid_calib: int
+    hybrid_test_start: int
+    n_hybrid_test: int
 
     @property
     def train(self) -> tuple[int, ...]:
@@ -170,8 +175,19 @@ class SeedSettings:
     def final_test(self) -> tuple[int, ...]:
         return tuple(range(self.final_test_start, self.final_test_start + self.n_final_test))
 
+    @property
+    def hybrid_calib(self) -> tuple[int, ...]:
+        """Aşama 3c kalibrasyonu (dedektör eşikleri, Kontrol-B Δc, hibrit parametreleri)."""
+        return tuple(range(self.hybrid_calib_start, self.hybrid_calib_start + self.n_hybrid_calib))
+
+    @property
+    def hybrid_test(self) -> tuple[int, ...]:
+        """Aşama 3c hipotez testi — yalnız bir kez."""
+        return tuple(range(self.hybrid_test_start, self.hybrid_test_start + self.n_hybrid_test))
+
     def sets(self) -> dict[str, tuple[int, ...]]:
-        return {"train": self.train, "val": self.val, "test": self.test, "final_test": self.final_test}
+        return {"train": self.train, "val": self.val, "test": self.test, "final_test": self.final_test,
+                "hybrid_calib": self.hybrid_calib, "hybrid_test": self.hybrid_test}
 
     def assert_disjoint(self) -> None:
         S = self.sets()
@@ -253,6 +269,32 @@ class LLMSettings:
 
 
 @dataclass(frozen=True)
+class HybridSettings:
+    """Aşama 3c: dedektör eşikleri (3c-2'de kalibre edilir), danışman durum makinesi, A1 eylem alanı, P1 çağrı
+    politikası, Kontrol-B."""
+    det_T0_drop_C: float
+    det_T0_below_env_C: float
+    det_sat_lo_frac: float
+    det_sat_hi_frac: float
+    det_err_C: float
+    det_mismatch_C: float
+    det_persist_n: int
+    det_exit_frac: float
+    t_clean_min: float
+    t_cool_min: float
+    cool_rate_C_per_min: float
+    cool_step_min: float
+    advice_span_C: float
+    advice_max_step_C: float
+    llm_period_min: float
+    max_calls_per_episode: int
+    control_b_delta_C: float
+    use_memory: bool
+    memory_path: str
+    cache_path: str
+
+
+@dataclass(frozen=True)
 class Config:
     reactor: ReactorParams
     nominal: Nominal
@@ -270,6 +312,7 @@ class Config:
     safety_layer: SafetyLayerSettings
     rules: RuleSettings
     llm: LLMSettings
+    hybrid: HybridSettings
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
@@ -307,4 +350,5 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
                            boost_C=raw["rules"]["boost_C"],
                            guard_sensitivity=tuple(raw["rules"]["guard_sensitivity"])),
         llm=LLMSettings(**raw["llm"]),
+        hybrid=HybridSettings(**raw["hybrid"]),
     )

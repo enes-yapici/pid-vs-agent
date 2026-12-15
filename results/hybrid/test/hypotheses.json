@@ -1,0 +1,57 @@
+{
+ "complete": true,
+ "hypotheses": {
+  "H1": {
+   "test": "normal ΔE(hibrit−kural) GA üst ≤ +0.3",
+   "mean": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "pass_": true
+  },
+  "G_normal": {
+   "success": "60/60",
+   "wilson": [
+    0.9398260695220669,
+    0.9999999999999999
+   ],
+   "pass_": true
+  },
+  "H2": {
+   "test": "ön ısıtıcı Δüst doyum(hibrit−kural) GA üst < 0 [puan]",
+   "mean": -0.03472222222222222,
+   "ci": [
+    -0.08986928104575162,
+    0.01429738562091504
+   ],
+   "pass_": false
+  },
+  "H3": {
+   "test": "ön ısıtıcı hibrit−Kontrol-B: Δdoyum ya da ΔE GA üst < 0",
+   "sat": {
+    "mean": -0.024509803921568624,
+    "ci": [
+     -0.07352941176470587,
+     0.0
+    ]
+   },
+   "E": {
+    "mean": -0.0051444809565220975,
+    "ci": [
+     -0.029765060854462552,
+     0.02175410021877089
+    ]
+   },
+   "pass_": false
+  },
+  "G_fault": {
+   "success": "60/60",
+   "wilson": [
+    0.9398260695220669,
+    0.9999999999999999
+   ],
+   "pass_": true
+  }
+ }
+}

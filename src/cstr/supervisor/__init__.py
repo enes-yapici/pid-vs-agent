@@ -2,6 +2,8 @@
 from pathlib import Path
 
 from .base import FORBIDDEN_KEYS, Decision, HoldSupervisor, Observation, Supervisor
+from .detector import SIGNALS, FaultDetector, detection_metrics
+from .hybrid import FixedAdvisor, HybridSupervisor, LLMAdvisor, build_hybrid
 from .llm_agent import CallableBackend, ClaudeCLIBackend, LLMSupervisor, LLMUnavailable, make_backend
 from .llm_prompt import build_system_prompt, user_message
 from .logging import ResponseCache, RunLogger, config_hash, llm_log_stats, read_log, stable_hash
@@ -38,7 +40,8 @@ def build_llm(cfg, predictor, op0, root, backend=None, cache_mode: str | None = 
                          max_calls=max_calls)
 
 
-__all__ = ["CallableBackend", "ClaudeCLIBackend", "LLMSupervisor", "LLMUnavailable", "make_backend",
+__all__ = ["SIGNALS", "FaultDetector", "detection_metrics", "FixedAdvisor", "HybridSupervisor", "LLMAdvisor",
+           "build_hybrid", "CallableBackend", "ClaudeCLIBackend", "LLMSupervisor", "LLMUnavailable", "make_backend",
            "build_system_prompt", "user_message", "build_llm", "llm_log_stats", "FORBIDDEN_KEYS", "Decision", "HoldSupervisor", "Observation", "Supervisor", "ResponseCache",
            "RunLogger", "config_hash", "read_log", "stable_hash", "Prediction", "Predictor", "RuleSupervisor",
            "TRIGGERS", "run_supervised", "Ramp", "SafetyLayer", "SafetyResult", "build"]

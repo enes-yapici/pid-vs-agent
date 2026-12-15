@@ -1,0 +1,42 @@
+Kalibrasyon tohumları: train 1000–1009 + hybrid_calib 5000–5059 (n = 70); {"n_normal": 70, "n_fault": 70, "n_preheater": 35, "n_cooling": 35, "n_cooling_relevant": 1}
+A) Dedektör ızgarası: 2187 bileşim; kısıtları sağlayan: 1296 (fa_runs ≤ 0.1, fa_events ≤ 0.15, det_pre ≥ 0.95 @ 5 dk)
+  yer tutucu eşikler: fa_runs=0.0, fa_events=0.0, prefault_fa=0.0, det_pre=1.0, delay_pre_mean_min=1.961904761904763, det_cool_rel=1.0
+  SEÇİLEN: det_T0_drop_C=2.0, det_T0_below_env_C=0.6, det_sat_lo_frac=0.1, det_sat_hi_frac=0.3, det_err_C=0.7, det_mismatch_C=1.0, det_persist_n=9
+  fa_runs=0.000, fa_events=0.000, prefault_fa=0.000, det_pre=1.000, delay_pre_mean_min=2.486, delay_pre_max_min=3.000, det_cool_rel=1.000
+  aynı yanlış alarm ve tespit oranını veren uygun bileşim sayısı: 432
+B) Kontrol-B (kapalı çevrim, seçilen dedektör): Δc* = 0.5 °C (ön ısıtıcıda en düşük üst doyum %2.40; ±0.1 puan içinde en küçük Δc)
+C) LLM danışman aralığı: advice_span_C = 2 -> [2; 4] °C
+
+kol             sınıf/grup                 n  başarı       E       P üst doy% alt doy% maks|e| #ΔT_sp  alarm aktif dk
+fixed_pid       normal/tümü               70   64/70   50.84   154.4     0.99     0.00    0.67    0.0    nan      nan
+fixed_pid       fault/tümü                70   70/70   49.96   154.4     9.53     0.29    4.73    0.0    nan      nan
+fixed_pid       fault/preheater           35   35/35   49.19   154.2    17.82     0.00    4.73    0.0    nan      nan
+fixed_pid       fault/cooling_loss        35   35/35   50.74   154.6     1.24     0.57    0.87    0.0    nan      nan
+rule            normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4    nan      nan
+rule            fault/tümü                70   70/70   48.97   162.7     1.23     0.00    1.55   54.1    nan      nan
+rule            fault/preheater           35   35/35   48.85   159.1     2.46     0.00    1.55   52.9    nan      nan
+rule            fault/cooling_loss        35   35/35   49.10   166.4     0.00     0.01    0.74   55.2    nan      nan
+control_b_0.5   normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4   0.00      0.0
+control_b_0.5   fault/tümü                70   70/70   49.02   162.3     1.20     0.03    1.55   53.2   0.53     29.4
+control_b_0.5   fault/preheater           35   35/35   48.93   158.3     2.40     0.00    1.55   51.1   1.03     58.3
+control_b_0.5   fault/cooling_loss        35   35/35   49.10   166.4     0.00     0.07    0.74   55.3   0.03      0.6
+control_b_1     normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4   0.00      0.0
+control_b_1     fault/tümü                70   70/70   49.05   162.3     1.20     0.04    1.55   52.1   0.53     29.8
+control_b_1     fault/preheater           35   35/35   48.99   158.3     2.40     0.00    1.55   49.1   1.03     58.9
+control_b_1     fault/cooling_loss        35   35/35   49.11   166.4     0.00     0.08    0.83   55.1   0.03      0.7
+control_b_1.5   normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4   0.00      0.0
+control_b_1.5   fault/tümü                70   70/70   49.09   162.3     1.20     0.04    1.55   52.0   0.53     29.9
+control_b_1.5   fault/preheater           35   35/35   49.07   158.2     2.40     0.00    1.55   48.9   1.03     59.0
+control_b_1.5   fault/cooling_loss        35   35/35   49.11   166.3     0.00     0.08    1.26   55.0   0.03      0.7
+control_b_2     normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4   0.00      0.0
+control_b_2     fault/tümü                70   70/70   49.17   162.2     1.20     0.04    1.55   51.6   0.53     30.6
+control_b_2     fault/preheater           35   35/35   49.22   158.2     2.40     0.00    1.55   48.1   1.03     60.5
+control_b_2     fault/cooling_loss        35   35/35   49.12   166.3     0.00     0.08    1.24   55.1   0.03      0.8
+control_b_2.5   normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4   0.00      0.0
+control_b_2.5   fault/tümü                70   70/70   49.17   162.2     1.20     0.04    1.55   51.6   0.53     30.6
+control_b_2.5   fault/preheater           35   35/35   49.22   158.2     2.40     0.00    1.55   48.1   1.03     60.5
+control_b_2.5   fault/cooling_loss        35   35/35   49.12   166.3     0.00     0.08    1.24   55.1   0.03      0.8
+control_b_3     normal/tümü               70   70/70   49.10   166.7     0.00     0.00    0.74   56.4   0.00      0.0
+control_b_3     fault/tümü                70   70/70   49.17   162.2     1.20     0.04    1.55   51.6   0.53     30.6
+control_b_3     fault/preheater           35   35/35   49.22   158.2     2.40     0.00    1.55   48.1   1.03     60.5
+control_b_3     fault/cooling_loss        35   35/35   49.12   166.3     0.00     0.08    1.24   55.1   0.03      0.8

@@ -120,6 +120,13 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - **Budget-driven scope (decided 2026-12-12):** runs go through `claude -p` on the user's plan, about 200 calls per **5-hour usage window**, and the model stays Opus. Weekly usage is not the binding limit; it was about 15 % on 2026-12-12. The configuration is fixed before looking at val: memory on, effort low. There is no memory on/off comparison. On val the LLM runs only on the first `[llm] val_n_seeds` = 30 seeds (3000–3029), as a pre-final check, not a selection. Every paid run must use `--llm-max-calls`.
   - The response cache is shared between the normal and fault runs of a seed (user decision). Identical observations before a fault reuse the same answer.
   - Variability check (train 1000/1002, uncached rerun): individual decisions sometimes differ by one rail step, but run-level E differs by ≤ 0.03 kJ/mol B. One LLM run per seed is enough.
+- **Phase 3c hybrid supervisor** (`supervisor/detector.py`, `supervisor/hybrid.py`, config `[hybrid]`, plan `docs/plan_hibrit.md`):
+  - The rule runs by default. A fault detector (S1–S6, measurable signals only) moves a per-seed state machine OFF → ACTIVE → COOL. While ACTIVE, an advisor proposes only a target margin (A1, clipped to [guard, guard + 2] with a ±1 °C step limit), and the rule applies it through `decide_target`.
+  - The LLM advisor is called on entry, at each periodic decision, and when a new signal appears (P1). Control-B (`FixedAdvisor`) is the no-LLM arm: guard + Δc.
+  - The runner has optional hooks: `attach`, `monitor`, `uses_index`, `run_extras`. A supervisor without them takes the old code path bit for bit. Batch indices (not seeds) reach the hybrid only for per-seed state, never the LLM.
+  - Fault ground truth (`profile.fault`) is used only offline (`detection_metrics`), never in the detector or the prompt.
+  - New seed sets: `hybrid_calib` 5000–5059 (calibration), `hybrid_test` 6000–6059 (one-shot test). The four older sets count as seen.
+  - The `det_*` thresholds and `control_b_delta_C` are placeholders until 3c-2 calibration. Then they are frozen before `hybrid_test`.
 - **Log policy (rule):**
   - Rule and hold logs are deterministic and reproducible, so they are gitignored.
   - **LLM logs are not reproducible. Never gitignore them; always write them compressed (`compress_logs=True` → `.jsonl.gz`) and commit them.** The same applies to the LLM `ResponseCache`.

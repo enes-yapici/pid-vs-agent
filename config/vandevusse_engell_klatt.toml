@@ -152,6 +152,13 @@ val_start   = 3000
 n_val       = 100
 final_test_start = 4000
 n_final_test     = 30
+# Aşama 3c (hibrit) — yukarıdaki dört küme "görülmüş" sayılır; yeni deney için iki yeni ayrık küme:
+#   hybrid_calib 5000–5059 : dedektör eşikleri, Kontrol-B Δc, hibrit parametreleri (LLM'siz) + küçük LLM pilotu
+#   hybrid_test  6000–6059 : hipotez testi — TEK SEFER, yalnız --final benzeri bayrakla
+hybrid_calib_start = 5000
+n_hybrid_calib     = 60
+hybrid_test_start  = 6000
+n_hybrid_test      = 60
 
 [safety]
 # normal sınıf: başarı = maks.|e| ≤ max_abs_err VE (üst + alt) doyum ≤ max_sat_frac
@@ -231,3 +238,38 @@ cache_mode  = "record"      # record | replay | off
 # (hafıza açık, effort low); hafıza açık/kapalı karşılaştırması yapılmaz. Val'de LLM ilk val_n_seeds tohumda
 # (3000–3029) koşulur; bu bir seçim değil, final öncesi bağımsız güvenlik/performans kontrolüdür.
 val_n_seeds = 30
+
+# ===========================================================================
+# Aşama 3c — hibrit denetleyici: kural varsayılan, arıza belirtisinde LLM danışman (plan: docs/plan_hibrit.md)
+# Karar (2026-12-14): eylem alanı A1 (LLM yalnız hedef pay önerir), çağrı politikası P1 (giriş + periyodik + yeni sinyal).
+# det_*, control_b_delta_C ve advice_span_C 3c-2'de KALİBRE EDİLDİ (train + hybrid_calib, LLM'siz;
+# scripts/run_hybrid_calibrate.py -> results/hybrid/calibration/selection.json) ve 2026-12-14'te DONDURULDU.
+# hybrid_test (6000–6059) öncesi değiştirilmez.
+# ===========================================================================
+[hybrid]
+# --- dedektör (yalnız ölçülebilir sinyaller; pencereler [supervisor] win_short/mid/long) ---
+det_T0_drop_C      = 2.0    # S1: ort.T0(kısa) − ort.T0(uzun) < −bu   (normal basamak ≤ 1 °C; ön ısıtıcı 3–5 °C)
+det_T0_below_env_C = 0.6    # S2: ort.T0(kısa) < T0_nom − (T0_envelope + bu)  (normal sınıfta zarf altı imkânsız)
+det_sat_lo_frac    = 0.1    # S3: kısa pencerede alt doyum oranı > bu  (soğutma kaybı)
+det_sat_hi_frac    = 0.3    # S4: orta pencerede üst doyum oranı > bu  (yalnız S5/S6 ile birlikte)
+det_err_C          = 0.7    # S5: |ort. e(orta)| > bu
+det_mismatch_C     = 1.0    # S6: |gözlenen pay(orta) − tahmini pay| > bu (yalnız S4/S5 ile birlikte)
+det_persist_n      = 9      # bir sinyalin "kalıcı" sayılması için ardışık örnek (Ts = 10 s -> 90 s)
+det_exit_frac      = 0.5    # çıkış (temizlik) eşikleri = giriş eşiği × bu (daha sıkı: histerezis)
+# --- durum makinesi KAPALI -> AKTİF -> SOĞUMA -> KAPALI ---
+t_clean_min        = 10.0   # AKTİF'ten çıkmak için tüm sinyallerin kesintisiz temiz kalma süresi [dk]
+t_cool_min         = 10.0   # SOĞUMA süresi [dk]; bu sürede LLM çağrılmaz, hedef pay kurala rampayla iner
+cool_rate_C_per_min = 0.125 # SOĞUMA'da hedef pay iniş hızı [°C/dk] (= 0,25 °C / 2 dk)
+cool_step_min      = 2.0    # SOĞUMA'da rampa adımı için zorunlu karar aralığı [dk]
+# --- A1: LLM yalnız hedef pay c* önerir; aralık [margin_guard_C, margin_guard_C + advice_span_C] ---
+advice_span_C      = 2.0
+advice_max_step_C  = 1.0    # ardışık iki öneri arasındaki en büyük değişim [°C]
+# --- P1: LLM AKTİF'e girişte, her llm_period_min'de ve yeni sinyal türünde çağrılır ---
+llm_period_min     = 10.0
+max_calls_per_episode = 15  # tek alarm olayında bu kadar çağrıdan sonra yalnız periyodik çağrı (kayda geçer)
+# --- Kontrol-B (LLM'siz kol): AKTİF'te hedef pay = margin_guard_C + Δc ---
+control_b_delta_C  = 0.5
+# --- LLM danışman ---
+use_memory  = false         # hibrit hafızası 3c-2/3c-3'te (train + hybrid_calib) üretilecek
+memory_path = "results/llm/hybrid_memory.md"
+cache_path  = "results/llm/cache/hybrid_responses.jsonl.gz"

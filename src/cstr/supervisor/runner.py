@@ -8,6 +8,13 @@ Her örnekleme adımı k (Ts = PID örnekleme süresi):
   3. Rampa (değişim hızı limitleri) -> uygulanan F/V ve T_sp
   4. PID adımı (r = uygulanan T_sp) -> Q̇K
 supervisor=None: denetleyici ve güvenlik katmanı yok; doğrudan Aşama 2 run_pid (sabit PID referansı).
+
+İsteğe bağlı denetleyici kancaları (Aşama 3c hibrit için; yoksa eski kod yolu birebir aynı kalır):
+  attach(n, Ts)            koşu başında, tohum sayısı ve örnekleme süresiyle (koşu başı durum)
+  monitor(k, sig) -> bool[n]  her örnekte (k ≥ kısa pencere), YALNIZCA ölçülebilir izleme sinyalleriyle; True olan
+                           tohumlarda bekleme süresinden bağımsız "forced" karar alınır
+  uses_index = True        decide_batch(obs_list, idx=...) ile parti içi konumlar verilir (tohum DEĞİL; LLM'e gitmez)
+  run_extras(i) -> dict    koşu sonu ek sayaçlar (sim.extras'a eklenir)
 """
 from __future__ import annotations
 
@@ -70,6 +77,25 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
                for pr in profiles]
     cnt = [dict(n_decisions=0, n_periodic=0, n_event=0, n_hold=0, n_accepted=0, n_clipped=0, n_projected=0,
                 n_safety_override=0, n_production_waived=0, n_T_sp_changes=0, n_F_V_changes=0) for _ in range(n)]
+    monitor = getattr(supervisor, "monitor", None)
+    uses_index = bool(getattr(supervisor, "uses_index", False))
+    if hasattr(supervisor, "attach"):
+        supervisor.attach(n, Ts)
+    if monitor is not None:
+        for c in cnt:
+            c["n_forced"] = 0
+        n_mid, n_long = wins["mid"], wins["long"]
+
+    def signals(k):
+        """İzleme sinyalleri (yalnız ölçülebilir: ölçülen T0/T, uygulanan Q̇K/F/V/T_sp, PID doyumu, model tahmini)."""
+        s_s, s_m, s_l = slice(k - ns, k), slice(max(0, k - n_mid), k), slice(max(0, k - n_long), k)
+        T0s = T0m[:, s_s].mean(axis=1)
+        return dict(T0_short=T0s, T0_long=T0m[:, s_l].mean(axis=1),
+                    sat_lo_short=(V[:, s_s] < LO[:, s_s]).mean(axis=1),
+                    sat_hi_mid=(V[:, s_m] > lim.Q_K_max).mean(axis=1),
+                    e_mid=(Ym[:, s_m] - TSa[:, s_m]).mean(axis=1),
+                    margin_obs_mid=(-U[:, s_m] / (Kq * FVa[:, s_m])).mean(axis=1),
+                    margin_pred=np.asarray(predictor.predict(ramp.F_V, ramp.T_sp, T0s).margin_C, float))
 
     def detect(k):
         sl_ = slice(k - ns, k)
@@ -124,10 +150,13 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
             safe_act[:, k] = sact
             any_ev = np.any(np.stack([trig[t] for t in TRIGGERS]), axis=0)
             periodic = (k % period_n == 0)
-            due = np.where(periodic | (any_ev & (k - last_dec >= cool_n)))[0]
+            forced = np.zeros(n, bool) if monitor is None else np.asarray(monitor(k, signals(k)), bool)
+            due = np.where(periodic | (any_ev & (k - last_dec >= cool_n)) | forced)[0]
             if len(due):
                 obs_T0 = [observe(i, k, trig, sact) for i in due]
-                decisions = supervisor.decide_batch([o for o, _ in obs_T0])
+                obs_list = [o for o, _ in obs_T0]
+                decisions = (supervisor.decide_batch(obs_list, idx=[int(i) for i in due]) if uses_index
+                             else supervisor.decide_batch(obs_list))
                 for i, (obs, T0_est), d in zip(due, obs_T0, decisions):
                     holding = d is None or d.hold
                     prop = (float(ramp.F_V_tgt[i]), float(ramp.T_sp_tgt[i])) if holding else (d.F_V, d.T_sp)
@@ -141,13 +170,14 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
                     c["n_F_V_changes"] += int(abs(res.F_V - ramp.F_V_tgt[i]) > 1e-9)
                     c["n_T_sp_changes"] += int(abs(res.T_sp - ramp.T_sp_tgt[i]) > 1e-9)
                     ramp.F_V_tgt[i], ramp.T_sp_tgt[i] = res.F_V, res.T_sp
+                    kind = "periodic" if periodic else ("forced" if forced[i] else "event")
                     c["n_decisions"] += 1
-                    c["n_periodic" if periodic else "n_event"] += 1
+                    c[f"n_{kind}"] += 1
                     c[f"n_{status}"] += 1
                     c["n_production_waived"] += int(res.production_waived)
                     last_dec[i] = k
                     loggers[i].log_decision(
-                        k=int(k), t_min=round(k * Ts * 60.0, 2), kind="periodic" if periodic else "event",
+                        k=int(k), t_min=round(k * Ts * 60.0, 2), kind=kind,
                         triggers=obs.triggers, safety_active=obs.safety_active, observation=obs.to_dict(),
                         proposal=None if holding else dict(F_V=d.F_V, T_sp=d.T_sp),
                         rationale=None if d is None else d.rationale, meta=None if d is None else d.meta,
@@ -168,6 +198,8 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
     for i in range(n):
         ex = dict(cnt[i], safety_active_frac=float(safe_act[i, ns:].mean()), T_outside_window_frac=float(out_win[i]),
                   supervisor=supervisor.name)
+        if hasattr(supervisor, "run_extras"):
+            ex.update(supervisor.run_extras(i))
         extras.append(ex)
         if log_dir is not None:
             loggers[i].write(Path(log_dir) / f"{profiles[i].seed}.jsonl{'.gz' if compress_logs else ''}", summary=ex)

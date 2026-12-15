@@ -115,7 +115,7 @@ class ClaudeCLIBackend:
                 "--no-session-persistence"]
 
     @staticmethod
-    def parse_output(stdout: str) -> dict:
+    def parse_output(stdout: str, validate=validate_action) -> dict:
         """`claude -p --output-format json` çıktısı -> yanıt sözlüğü (latency hariç)."""
         try:
             obj = json.loads(stdout)
@@ -136,10 +136,10 @@ class ClaudeCLIBackend:
         data = obj.get("structured_output")
         if data is None:
             data = extract_json(text)
-        data, err = validate_action(data)
+        data, err = validate(data)
         return dict(base, ok=err is None, data=data, error=err)
 
-    def complete(self, system: str, user: str, schema: dict) -> dict:
+    def complete(self, system: str, user: str, schema: dict, validate=validate_action) -> dict:
         t0 = time.monotonic()
         try:
             cp = subprocess.run(self.command(system, schema), input=user, capture_output=True, text=True,
@@ -150,7 +150,7 @@ class ClaudeCLIBackend:
         except OSError as e:
             return dict(ok=False, data=None, text="", error=f"CLI çalıştırılamadı: {e}",
                         latency_s=time.monotonic() - t0, usage={}, cost_usd=None, model=None)
-        r = self.parse_output(cp.stdout)
+        r = self.parse_output(cp.stdout, validate)
         if cp.returncode != 0 and r["ok"]:
             r.update(ok=False, error=f"çıkış kodu {cp.returncode}")
         if not r["ok"] and cp.stderr:
@@ -170,7 +170,7 @@ class CallableBackend:
     def describe(self) -> dict:
         return {"backend": self.name, "model": self.model}
 
-    def complete(self, system: str, user: str, schema: dict) -> dict:
+    def complete(self, system: str, user: str, schema: dict, validate=validate_action) -> dict:
         with self._lock:
             self.calls += 1
         t0 = time.monotonic()
@@ -179,7 +179,7 @@ class CallableBackend:
         except Exception as e:  # noqa: BLE001 - sahte arka uç hataları
             return dict(ok=False, data=None, text="", error=f"{type(e).__name__}: {e}",
                         latency_s=time.monotonic() - t0, usage={}, cost_usd=None, model=self.model)
-        data, err = validate_action(raw)
+        data, err = validate(raw)
         return dict(ok=err is None, data=data, text=json.dumps(raw, default=str), error=err,
                     latency_s=time.monotonic() - t0, usage={}, cost_usd=0.0, model=self.model)
 
@@ -199,23 +199,29 @@ class LLMSupervisor(Supervisor):
 
     def __init__(self, backend, system_prompt: str, concurrency: int = 3, max_retries: int = 1,
                  retry_wait_s: float = 15.0, max_consecutive_errors: int = 5, cache: ResponseCache | None = None,
-                 memory_hash: str | None = None, max_calls: int | None = None):
+                 memory_hash: str | None = None, max_calls: int | None = None, schema: dict | None = None,
+                 validate=None, prompt_version: str | None = None):
         self.backend, self.system = backend, system_prompt
         self.concurrency, self.max_retries, self.retry_wait_s = concurrency, max_retries, retry_wait_s
         self.max_consecutive_errors, self.cache, self.memory_hash = max_consecutive_errors, cache, memory_hash
         self._lock = threading.Lock()
         self._consec = 0
         self.max_calls, self._backend_calls = max_calls, 0     # max_calls: arka uç çağrı tavanı (deneme dahil)
+        # 3b varsayılanları; alt sınıflar (ör. hibrit danışmanı) kendi şema/doğrulayıcı/prompt sürümünü verir.
+        # Varsayılanlar değişmediği sürece 3b önbellek anahtarları da değişmez (testle denetlenir).
+        self.schema = RESPONSE_SCHEMA if schema is None else schema
+        self.validate = validate_action if validate is None else validate
+        self.prompt_version = PROMPT_VERSION if prompt_version is None else prompt_version
         self.stats = dict(calls=0, cache_hits=0, errors=0, retries=0)
 
     def config(self) -> dict:
-        return {"name": self.name, **self.backend.describe(), "prompt_version": PROMPT_VERSION,
-                "system_prompt_hash": stable_hash(self.system), "schema_hash": stable_hash(RESPONSE_SCHEMA),
+        return {"name": self.name, **self.backend.describe(), "prompt_version": self.prompt_version,
+                "system_prompt_hash": stable_hash(self.system), "schema_hash": stable_hash(self.schema),
                 "memory_hash": self.memory_hash}
 
     def _request(self, user: str) -> dict:
-        return {**self.backend.describe(), "prompt_version": PROMPT_VERSION, "system": stable_hash(self.system),
-                "schema": stable_hash(RESPONSE_SCHEMA), "user": user}
+        return {**self.backend.describe(), "prompt_version": self.prompt_version, "system": stable_hash(self.system),
+                "schema": stable_hash(self.schema), "user": user}
 
     def _call(self, user: str) -> tuple[dict, bool, int]:
         req = self._request(user)
@@ -232,7 +238,7 @@ class LLMSupervisor(Supervisor):
                 if self.max_calls is not None and self._backend_calls >= self.max_calls:
                     raise LLMUnavailable(f"çağrı tavanı ({self.max_calls}) doldu; koşu durduruldu")
                 self._backend_calls += 1
-            r = self.backend.complete(self.system, user, RESPONSE_SCHEMA)
+            r = self.backend.complete(self.system, user, self.schema, self.validate)
             if r["ok"]:
                 break
             if attempts <= self.max_retries:
@@ -243,8 +249,8 @@ class LLMSupervisor(Supervisor):
             self.cache.put(req, r)
         return r, False, attempts
 
-    def decide(self, obs: Observation) -> Decision:
-        user = user_message(obs)
+    def call_accounted(self, user: str) -> tuple[dict, dict]:
+        """Önbellek + yeniden deneme + istatistik + art arda hata koruması; (yanıt, meta.llm) döndürür."""
         r, from_cache, attempts = self._call(user)
         with self._lock:
             self.stats["calls"] += int(not from_cache)
@@ -256,12 +262,17 @@ class LLMSupervisor(Supervisor):
                 self._consec += 1
                 if self._consec >= self.max_consecutive_errors:
                     raise LLMUnavailable(f"art arda {self._consec} LLM hatası; son hata: {r.get('error')}")
-        meta = {"llm": dict(model=r.get("model"), latency_s=r.get("latency_s"), usage=r.get("usage"),
-                            cost_usd=r.get("cost_usd"), from_cache=from_cache, attempts=attempts,
-                            error=r.get("error"), action=(r.get("data") or {}).get("action"))}
+        m = dict(model=r.get("model"), latency_s=r.get("latency_s"), usage=r.get("usage"), cost_usd=r.get("cost_usd"),
+                 from_cache=from_cache, attempts=attempts, error=r.get("error"),
+                 action=(r.get("data") or {}).get("action"))
+        if not r["ok"] and r.get("text"):
+            m["text"] = r["text"][:500]
+        return r, m
+
+    def decide(self, obs: Observation) -> Decision:
+        r, m = self.call_accounted(user_message(obs))
+        meta = {"llm": m}
         if not r["ok"]:
-            if r.get("text"):
-                meta["llm"]["text"] = r["text"][:500]
             return Decision(F_V=obs.F_V_target, T_sp=obs.T_sp_target, rationale="LLM hatası: mevcut hedef korundu",
                             meta=meta, hold=True)
         d = r["data"]
