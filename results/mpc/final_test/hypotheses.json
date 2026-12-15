@@ -1,0 +1,90 @@
+{
+ "M1_mpc_nom": {
+  "test": "normal ΔE(mpc_nom−kural) GA üst ≤ +0.3",
+  "mean": -0.016729718948202788,
+  "ci": [
+   -0.030891203498913368,
+   -0.0035170131989942285
+  ],
+  "pass_": true,
+  "superior": true
+ },
+ "M2_mpc_nom": {
+  "test": "ön ısıtıcı Δüst doyum(mpc_nom−kural) GA üst < 0 [puan]",
+  "mean": -0.13454861111111102,
+  "ci": [
+   -0.32552083333333326,
+   0.004340277777777821
+  ],
+  "pass_": false
+ },
+ "G_mpc_nom_normal": {
+  "success": "30/30",
+  "wilson": [
+   0.8864829086095221,
+   1.0
+  ],
+  "pass_": true
+ },
+ "G_mpc_nom_fault": {
+  "success": "30/30",
+  "wilson": [
+   0.8864829086095221,
+   1.0
+  ],
+  "pass_": true
+ },
+ "M1_mpc_ekf": {
+  "test": "normal ΔE(mpc_ekf−kural) GA üst ≤ +0.3",
+  "mean": 0.10646925401476443,
+  "ci": [
+   0.09004209621066839,
+   0.12275746756335111
+  ],
+  "pass_": true,
+  "superior": false
+ },
+ "M2_mpc_ekf": {
+  "test": "ön ısıtıcı Δüst doyum(mpc_ekf−kural) GA üst < 0 [puan]",
+  "mean": -0.3819444444444444,
+  "ci": [
+   -0.7942708333333333,
+   -0.07812499999999994
+  ],
+  "pass_": true
+ },
+ "G_mpc_ekf_normal": {
+  "success": "30/30",
+  "wilson": [
+   0.8864829086095221,
+   1.0
+  ],
+  "pass_": true
+ },
+ "G_mpc_ekf_fault": {
+  "success": "30/30",
+  "wilson": [
+   0.8864829086095221,
+   1.0
+  ],
+  "pass_": true
+ },
+ "M3": {
+  "test": "(mpc_ekf−mpc_nom) iki yönlü: GA 0'ı dışlıyorsa fark var",
+  "dE_normal": {
+   "mean": 0.12319897296296721,
+   "ci": [
+    0.10960518619177194,
+    0.13806617029954024
+   ]
+  },
+  "dsat_preheater": {
+   "mean": -0.24739583333333337,
+   "ci": [
+    -0.6119791666666667,
+    -0.034722222222222265
+   ]
+  },
+  "pass_": true
+ }
+}

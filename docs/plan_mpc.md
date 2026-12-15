@@ -136,3 +136,68 @@ M1, M2 ve G, MPC kollarının her biri için ve her iki tohum kümesinde ayrı a
   - Bedeli enerji: E +0,12.
   - Koşu başına ~26 izdüşüm var: EKF'nin T0 kestirimi, güvenlik katmanının kullandığı ölçüm ortalamasından farklı.
 - **Sonraki adım:** 4-3 final koşuları onay bekliyor.
+
+## 8. 4-3 final sonuçları (2026-12-15; dondurulmuş [mpc] ayarlarıyla, LLM çağrısı yok)
+
+- **Komut:** `python scripts/run_mpc_eval.py --set final_test|hybrid_test --final`
+- **Çıktılar:** `results/mpc/final_test/` ve `results/mpc/hybrid_test/` (`runs.csv`, `summary.txt`, `hypotheses.json`)
+- **Karşılaştırma:** LLM-3b ve hibrit kayıtlı sonuçlardan, tohum tohum eşleştirildi.
+
+### Önceden kayıtlı karşılaştırmalar
+
+| | 4000–4029 (n = 30) | 6000–6059 (n = 60) |
+|---|---|---|
+| M1 MPC-nom (normal ΔE vs kural, GA üst ≤ +0,3) | TUTTU; üstün: −0,02 [−0,03; −0,00] | TUTTU; üstün: −0,02 [−0,03; −0,01] |
+| M1 MPC-EKF | TUTTU: +0,11 [+0,09; +0,12] | TUTTU: +0,10 [+0,09; +0,11] |
+| M2 MPC-nom (ön ısıtıcı Δüst doyum < 0) | TUTMADI: −0,13 [−0,33; +0,00] puan | TUTMADI: +0,05 [−0,07; +0,16] |
+| M2 MPC-EKF | TUTTU: −0,38 [−0,79; −0,08] | TUTTU: −0,23 [−0,39; −0,09] |
+| M3 (EKF − nom) | fark var: ΔE +0,12 [+0,11; +0,14], Δdoyum −0,25 [−0,61; −0,03] | fark var: ΔE +0,12 [+0,11; +0,13], Δdoyum −0,28 [−0,42; −0,14] |
+| G (başarı ≥ %95) | TUTTU: 30/30 (iki kol, iki sınıf) | TUTTU: 60/60 |
+
+### Ön ısıtıcı arızası
+
+**4000–4029 (n = 16):**
+
+| Kol | Üst doyum | maks.\|e\| |
+|---|---|---|
+| Sabit PID | %17,21 | 4,75 |
+| Kural | %1,91 | 1,61 |
+| LLM-3b | %1,07 | 1,28 |
+| MPC-nom | %1,78 | 1,56 |
+| MPC-EKF | %1,53 | 1,50 |
+
+**6000–6059 (n = 34):**
+
+| Kol | Üst doyum | maks.\|e\| |
+|---|---|---|
+| Sabit PID | %16,96 | 3,83 |
+| Kural | %1,45 | 1,57 |
+| Kontrol-B | %1,44 | 1,57 |
+| Hibrit | %1,41 | 1,57 |
+| MPC-nom | %1,49 | 1,49 |
+| MPC-EKF | %1,22 | 1,37 |
+
+### Normal sınıf E
+
+| Kol | 4000–4029 | 6000–6059 |
+|---|---|---|
+| Sabit PID | 50,94 | 50,96 |
+| Kural | 49,16 | 49,12 |
+| LLM-3b | 50,59 | — |
+| MPC-nom | 49,14 | 49,10 |
+| MPC-EKF | 49,26 | 49,22 |
+
+### Yorum
+
+- **Enerji:** MPC-nom kural kadar iyi; istatistiksel üstünlüğü pratikte önemsiz (−0,02). İkisinin sabit PID'e göre ~1,8 kJ/mol B'lik kazancı, payın güvenlik eşiğine yaslanmasından geliyor.
+- **Arıza güvenliği:** MPC-nom kuraldan ayrışmıyor. MPC-EKF iki kümede de ön ısıtıcı doyumunu ve en kötü sapmayı anlamlı biçimde azaltıyor.
+  - Bedeli küçük: ~+0,12 kJ/mol B.
+  - 6000 kümesinde hibritten de anlamlı biçimde iyi: Δdoyum −0,20 [−0,36; −0,05], ΔE +0,02 (anlamsız).
+  - Bu, tepkisel danışman yerine model tabanlı kestirimle elde ediliyor.
+- **LLM-3b:** Ön ısıtıcı doyumunda hâlâ en düşük değer onda. Ama MPC'ye göre ~1,1–1,4 kJ/mol B daha fazla enerji harcıyor.
+- **Takas sırası:** kural ≈ MPC-nom (enerji) → MPC-EKF (küçük bedelle daha güvenli) → LLM-3b (en temkinli, en pahalı).
+
+### Sınırlar
+
+- Denetleyiciler arasındaki farklar küçük; ön ısıtıcı doyumunda puanın onda biri düzeyinde.
+- 4000–4029 kümesi projede ikinci kez kullanılıyor; ilk kullanım 3b finali. MPC için görülmemiş veri.
