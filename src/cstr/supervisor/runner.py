@@ -11,7 +11,8 @@ supervisor=None: denetleyici ve güvenlik katmanı yok; doğrudan Aşama 2 run_p
 
 İsteğe bağlı denetleyici kancaları (Aşama 3c hibrit için; yoksa eski kod yolu birebir aynı kalır):
   attach(n, Ts)            koşu başında, tohum sayısı ve örnekleme süresiyle (koşu başı durum)
-  monitor(k, sig) -> bool[n]  her örnekte (k ≥ kısa pencere), YALNIZCA ölçülebilir izleme sinyalleriyle; True olan
+  monitor(k, sig) -> bool[n]  her örnekte (k ≥ kısa pencere), YALNIZCA ölçülebilir izleme sinyalleriyle (pencere
+                           istatistikleri + ham ölçümler T/TK/T0 ve önceki örnekte uygulanan Q̇K, F/V); True olan
                            tohumlarda bekleme süresinden bağımsız "forced" karar alınır
   uses_index = True        decide_batch(obs_list, idx=...) ile parti içi konumlar verilir (tohum DEĞİL; LLM'e gitmez)
   run_extras(i) -> dict    koşu sonu ek sayaçlar (sim.extras'a eklenir)
@@ -95,7 +96,10 @@ def run_supervised(op0: OperatingPointSpec, pid_params: PIDParams, profiles: lis
                     sat_hi_mid=(V[:, s_m] > lim.Q_K_max).mean(axis=1),
                     e_mid=(Ym[:, s_m] - TSa[:, s_m]).mean(axis=1),
                     margin_obs_mid=(-U[:, s_m] / (Kq * FVa[:, s_m])).mean(axis=1),
-                    margin_pred=np.asarray(predictor.predict(ramp.F_V, ramp.T_sp, T0s).margin_C, float))
+                    margin_pred=np.asarray(predictor.predict(ramp.F_V, ramp.T_sp, T0s).margin_C, float),
+                    # ham örnek değerleri (gözlemci/EKF için): bu örnekteki ölçümler ve [k−1, k] aralığında uygulanan girdiler
+                    T_meas=Ym[:, k].copy(), TK_meas=TKm[:, k].copy(), T0_meas=T0m[:, k].copy(),
+                    Q_K_prev=U[:, k - 1].copy(), F_V_prev=FVa[:, k - 1].copy())
 
     def detect(k):
         sl_ = slice(k - ns, k)

@@ -295,6 +295,32 @@ class HybridSettings:
 
 
 @dataclass(frozen=True)
+class MPCSettings:
+    """Aşama 4: ekonomik MPC (öngörü ufku, arama ızgarası, cezalar) ve EKF gürültü ayarları."""
+    horizon_min: float
+    n_sub: int
+    terminal_h: float
+    grid_dF_V: float
+    grid_dT_sp: float
+    refine_dF_V: float
+    refine_dT_sp: float
+    refine_span_F_V: float
+    refine_span_T_sp: float
+    e_max_C: float
+    sat_weight: float
+    err_weight: float
+    move_weight: float
+    hold_eps: float
+    ekf_q_conc: float
+    ekf_q_T: float
+    ekf_q_TK: float
+    ekf_q_T0: float
+    ekf_p0_conc: float
+    ekf_p0_T: float
+    ekf_p0_T0: float
+
+
+@dataclass(frozen=True)
 class Config:
     reactor: ReactorParams
     nominal: Nominal
@@ -313,6 +339,7 @@ class Config:
     rules: RuleSettings
     llm: LLMSettings
     hybrid: HybridSettings
+    mpc: MPCSettings
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
@@ -351,4 +378,5 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> Config:
                            guard_sensitivity=tuple(raw["rules"]["guard_sensitivity"])),
         llm=LLMSettings(**raw["llm"]),
         hybrid=HybridSettings(**raw["hybrid"]),
+        mpc=MPCSettings(**raw["mpc"]),
     )

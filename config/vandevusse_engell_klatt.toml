@@ -273,3 +273,32 @@ control_b_delta_C  = 0.5
 use_memory  = false         # hibrit hafızası 3c-2/3c-3'te (train + hybrid_calib) üretilecek
 memory_path = "results/llm/hybrid_memory.md"
 cache_path  = "results/llm/cache/hybrid_responses.jsonl.gz"
+
+# ===========================================================================
+# Aşama 4 — ekonomik MPC (hedef seçen üst katman; aynı PID, güvenlik katmanı, rampa, karar anları). Plan: docs/plan_mpc.md
+# 4-2'de train + hybrid_calib üzerinde AYARLANDI (scripts/run_mpc_tune.py -> results/mpc/tuning/selection.json)
+# ve DONDURULDU; final kümeleri (4000–4029, 6000–6059) öncesi değiştirilmez.
+# ===========================================================================
+[mpc]
+horizon_min   = 30.0     # öngörü ufku [dk]
+n_sub         = 2        # PID örneği (10 s) başına RK4 alt adımı (öngörüde 5 s)
+terminal_h    = 2.0      # uç maliyet ağırlık süresi τ [sa] (kararlı durum E'si)
+grid_dF_V     = 1.0      # kaba ızgara adımları
+grid_dT_sp    = 0.5
+refine_dF_V   = 0.25     # ince ızgara (en iyinin çevresinde ±span)
+refine_dT_sp  = 0.1
+refine_span_F_V = 0.5
+refine_span_T_sp = 0.3
+e_max_C       = 0.8      # dinamik kısıt: ufuk boyunca |T − T_sp| ≤ bu (başarı ölçütü 1 °C)
+sat_weight    = 100.0    # dinamik kısıt cezaları [kJ/mol B]: doyumlu adım oranı ve e_max aşımı başına
+err_weight    = 100.0
+move_weight   = 0.5     # hareket cezası [kJ/mol B] (tam aralık değişimi başına, F/V ve T_sp için ayrı)
+hold_eps      = 0.02     # iyileşme bundan küçükse mevcut hedef korunur [kJ/mol B]
+# --- EKF (durum [cA, cB, T, TK, T0]; ölçüm [T, TK, T0]; adım başına süreç gürültüsü std) ---
+ekf_q_conc    = 0.002    # mol/L
+ekf_q_T       = 0.02     # °C
+ekf_q_TK      = 0.02     # °C
+ekf_q_T0      = 0.05     # °C (rastgele yürüyüş)
+ekf_p0_conc   = 0.05
+ekf_p0_T      = 0.3
+ekf_p0_T0     = 0.5

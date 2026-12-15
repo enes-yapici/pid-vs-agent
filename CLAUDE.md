@@ -32,6 +32,9 @@ python scripts/run_llm_final.py --final --llm-max-calls N
                                                # phase 3b FINAL: final_test 4000–4029, none/rule/llm, normal+fault; chunked +
                                                # resumable like run_llm_val.py (normal before fault per group, shared cache)
 python scripts/run_llm_figures.py              # phase 3b final figures from existing results (no LLM) -> results/supervisor/llm_final/figures/
+python scripts/run_mpc_eval.py --set final_test|hybrid_test --final
+                                               # phase 4 economic MPC vs fixed PID/rule/(LLM-3b|Control-B, hybrid); no LLM;
+                                               # ~15 min per set; NOT run yet (waits for user approval)
 pytest tests/                                  # all tests
 pytest tests/test_steady_state.py::test_steady_state_is_stable   # single test
 ```
@@ -127,6 +130,13 @@ There is no package install: scripts and tests put `src/` on `sys.path` themselv
   - Fault ground truth (`profile.fault`) is used only offline (`detection_metrics`), never in the detector or the prompt.
   - New seed sets: `hybrid_calib` 5000–5059 (calibration), `hybrid_test` 6000–6059 (one-shot test). The four older sets count as seen.
   - The `det_*` thresholds and `control_b_delta_C` are placeholders until 3c-2 calibration. Then they are frozen before `hybrid_test`.
+- **Phase 4 economic MPC** (`supervisor/mpc.py`, `supervisor/estimator.py`, config `[mpc]`, plan `docs/plan_mpc.md`):
+  - Same slot as rule/LLM/hybrid: it picks the (F/V, T_sp) target, and the same safety layer, ramp, PID and decision times apply. It never forces decisions.
+  - For each candidate it simulates PID + ramp + nominal plant (nominal cA0, κ = 1) over a 30-minute horizon, batched with the same `DiscretePID`, `Ramp` and `rk4_step`.
+  - Objective: energy per mol B over the horizon plus a steady-state terminal term. Hard constraints: steady-state margin ≥ guard and P ≥ P_nom, the same definitions as the safety layer. Soft constraints: no predicted saturation and |e| ≤ e_max. There is a move penalty and a hold threshold.
+  - Arms: `mpc_nom` (T0 = short measured mean, concentrations from the nominal steady state) and `mpc_ekf` (EKF on [cA, cB, T, TK, T0], updated every sample through the runner's `monitor` hook).
+  - The runner's monitor signals now also carry the raw per-sample T/TK/T0 measurements and the previous applied Q̇K and F/V. Committed 3a/3b/3c results reproduce byte-for-byte.
+  - Final comparison sets: 4000–4029 (with recorded LLM-3b) and 6000–6059 (with recorded hybrid). The `[mpc]` settings are fixed without looking at those sets. MPC logs are deterministic and gitignored.
 - **Log policy (rule):**
   - Rule and hold logs are deterministic and reproducible, so they are gitignored.
   - **LLM logs are not reproducible. Never gitignore them; always write them compressed (`compress_logs=True` → `.jsonl.gz`) and commit them.** The same applies to the LLM `ResponseCache`.

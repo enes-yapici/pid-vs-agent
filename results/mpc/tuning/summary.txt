@@ -1,0 +1,12 @@
+MPC ön ayarı — train + hybrid_calib (n = 70), normal + arıza; final kümeleri kullanılmadı
+ move_w  hold  başarı n/a  E norm   E arz  P norm önıs doy% önıs maks|e|  #ΔT_sp  TV F/V izdüşüm
+   0.05  0.02    70/70      49.07   48.95   165.0      2.24         1.55    56.3    24.7     0.0
+   0.05  0.10    70/70      49.07   48.95   165.0      2.26         1.55    55.1    24.2     0.0
+   0.20  0.02    70/70      49.07   48.95   165.1      2.24         1.55    54.8    22.6     0.0
+   0.20  0.10    70/70      49.08   48.95   165.1      2.24         1.55    54.0    22.2     0.0
+   0.50  0.02    70/70      49.07   48.95   165.3      2.27         1.53    53.6    20.0     0.0
+   0.50  0.10    70/70      49.08   48.95   165.3      2.29         1.53    53.1    19.5     0.0
+        kural    70/70      49.10   48.97   166.7      2.46         1.55    56.4    31.8    71.9
+SEÇİLEN: {'move_weight': 0.5, 'hold_eps': 0.02}  (kural: başarı ≥ %95 -> en düşük normal E (±0.05) -> en düşük ön ısıtıcı doyumu (±0.05 puan) -> en az T_sp değişikliği)
+          EKF    70/70      49.19   49.08   165.1      1.92         1.42    52.3    20.0    25.7   (seçilen ayarla, bilgi amaçlı)
+config [mpc] güncellendi ve donduruldu: {'move_weight': 0.5, 'hold_eps': 0.02}
