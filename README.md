@@ -18,6 +18,8 @@ Van de Vusse ceketli CSTR'de (Engell-Klatt parametreleri) PID ile yapay zekâ aj
 
 Ayrıntılar aşağıda ve [RESULTS.md](RESULTS.md) içinde.
 
+Projenin hikâyesi Medium'da: [Bir LLM'e kimyasal reaktör emanet ettim: basit bir kuralı geçebildi mi?](https://medium.com/@enes1570/bir-llme-kimyasal-reaktör-emanet-ettim-basit-bir-kuralı-geçebildi-mi-287c28ca0aba)
+
 | Ön ısıtıcı arızası (tohum 4011): sabit PID | Aynı koşu: ekonomik MPC (EKF) |
 |---|---|
 | ![Sabit PID, tohum 4011, ön ısıtıcı arızası](figures/01_sabit_pid_4011_fault.gif) | ![MPC-EKF, tohum 4011, ön ısıtıcı arızası](figures/05_mpc_ekf_4011_fault.gif) |
