@@ -2,21 +2,62 @@
 
 Van de Vusse ceketli CSTR'de (Engell-Klatt parametreleri) PID ile yapay zekâ ajanı destekli kontrolün enerji verimliliği açısından karşılaştırılması.
 
-**Aşama 1:** reaktör modeli, kararlı durum haritaları ve enerji optimizasyonu.
-**Aşama 2:** PID ile T kontrolü, bozucu senaryoları ve güvenli payın ölçülmesi.
-**Aşama 3a:** PID'in üstünde denetleyici katmanı (güvenlik katmanı, kayıt sistemi) ve kural tabanlı denetleyici.
-**Aşama 3b:** aynı katmanda LLM ajanı (Claude Opus 5.5, `claude -p`); doğrulama ve final kıyas.
+**Aşamalar:**
+- **Aşama 1:** reaktör modeli, kararlı durum haritaları ve enerji optimizasyonu.
+- **Aşama 2:** PID ile T kontrolü, bozucu senaryoları ve güvenli payın ölçülmesi.
+- **Aşama 3a:** PID'in üstünde denetleyici katmanı (güvenlik katmanı, kayıt sistemi) ve kural tabanlı denetleyici.
+- **Aşama 3b:** aynı katmanda LLM ajanı (Claude Opus 5.5, `claude -p`); doğrulama ve final kıyas.
+- **Aşama 3c:** hibrit denetleyici. Normalde kural çalışır, arıza belirtisinde LLM danışman olarak devreye girer; önceden kayıtlı hipotez testi.
+- **Aşama 4:** ekonomik MPC (nominal ve EKF kestirimli iki kol); aynı güvenlik katmanı, aynı PID ve aynı final kümeleri.
+
+**Kısaca sonuç:**
+- **Enerji:** Basit kural tabanlı denetleyici ve ekonomik MPC eşit derecede iyi. İkisi de sabit PID'e göre yaklaşık 1,8 kJ/mol B tasarruf ediyor ve güvenlik ölçütünü her koşuda sağlıyor.
+- **LLM ajanı (3b):** En temkinli kol. Ön ısıtıcı arızasında en düşük doyumu veriyor, ama yaklaşık 1,4 kJ/mol B daha fazla enerji harcıyor.
+- **Tepkisel hibrit (3c):** Kuraldan ayrışmıyor.
+- **EKF'li MPC (4):** Arızada doyumu küçük bir enerji bedeliyle (+0,12) anlamlı biçimde azaltıyor.
+
+Ayrıntılar aşağıda ve [RESULTS.md](RESULTS.md) içinde.
+
+| Ön ısıtıcı arızası (tohum 4011): sabit PID | Aynı koşu: ekonomik MPC (EKF) |
+|---|---|
+| ![Sabit PID, tohum 4011, ön ısıtıcı arızası](figures/01_sabit_pid_4011_fault.gif) | ![MPC-EKF, tohum 4011, ön ısıtıcı arızası](figures/05_mpc_ekf_4011_fault.gif) |
 
 - Durumlar: cA, cB, cC, cD [mol/L], T, TK [°C]
 - Girdiler: F/V [1/sa], Q̇K [kJ/sa]
 - Parametreler: `config/vandevusse_engell_klatt.toml`
 
+## Kurulum
+
+**Gereksinim:** Python **3.12 veya üstü** (`tomllib` ve iç içe tırnaklı f-string'ler nedeniyle). Python 3.13.8 ile test edildi.
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python scripts/run_open_loop.py   # CSV + PNG -> results/open_loop/
-pytest tests/
+pytest tests/                      # 81 test, ~40 s; hiçbiri ağa ya da LLM'e çıkmaz
 ```
+
+Paket kurulumu yok: betikler ve testler `src/` dizinini kendileri `sys.path`'e ekleyip `cstr` paketini içe aktarır.
+
+## Yeniden üretim
+
+Aşağıdaki adımların hiçbiri LLM çağırmaz. 3b ve 3c'nin LLM koşularını baştan tekrarlamak yeni çağrı gerektirir ve sonuç deterministik değildir. Onların kararları commit'lenmiş yanıt önbelleklerinden tekrar oynatılabilir:
+- `results/llm/cache/responses.jsonl.gz`
+- `results/llm/cache/hybrid_responses.jsonl.gz`
+
+Kural, hold ve MPC karar logları deterministiktir; `.gitignore` içindedir ve aşağıdaki betiklerle yeniden üretilir.
+
+| Adım | Komut | Süre (yaklaşık) |
+|---|---|---|
+| 1 — açık çevrim doğrulaması | `python scripts/run_open_loop.py` | saniyeler |
+| 1b–1d — kararlı durum haritaları, enerji optimumu | `python scripts/run_steady_state_map.py`, `run_energy_opt.py`, `run_energy_opt_preheat.py` | saniyeler |
+| 2 — tanımlama, ayar, değerlendirme | `run_pid_identify.py`, `run_pid_tune.py`, `run_pid_eval.py` | ~2 dk |
+| 3a — kural ayarı, eşik seçimi, kıyas | `run_supervisor_tune_rules.py`, `run_supervisor_select_guard.py`, `run_supervisor_eval.py` | ~3 dk |
+| 3b — hafıza; val ve final raporları (kayıtlı LLM koşularından) | `run_llm_build_memory.py`, `run_llm_val.py --report-only`, `run_llm_final.py --final --report-only` | ~1 dk |
+| 3c — dedektör/Kontrol-B kalibrasyonu; test raporu | `run_hybrid_calibrate.py`, `run_hybrid_test.py --hybrid-test --report-only` | ~2 dk |
+| 4 — MPC ön ayarı ve final kıyas | `run_mpc_tune.py`, `run_mpc_eval.py --set final_test --final`, `run_mpc_eval.py --set hybrid_test --final` | ~15 + 2×15 dk |
+| Grafikler ve animasyonlar | `run_llm_figures.py`, `make_gif.py --seed 4010 --cls normal`, `make_gif.py --seed 4011 --cls fault` | ~2 dk |
+
+Bütün betikler `scripts/` altındadır. `make_gif.py` LLM-3b kolunu yalnızca önbellekten oynatır. Önbellekte ıska olursa o kolu durdurur, çağrı yapmaz. Her kol kayıtlı final metrikleriyle (E, doyum, maks.|e|, başarı) birebir doğrulanır.
 
 ## Enerji metriği ve varsayımları
 
@@ -301,6 +342,99 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor ve E yapay olarak dü
 - **Yeniden üretilebilirlik:** LLM yanıtları deterministik değil. Sonuçlar commit'lenmiş önbellekten birebir yeniden oynatılabilir, ama yeni bir koşu kararları bir ray adımı kadar farklı verebilir (değişkenlik ölçümü yukarıda).
 - **Model tabanlı tahmin:** Kural ve LLM aynı tahminciyi kullanıyor; tahminler nominal cA0 ile hesaplanıyor. Ayrıca LLM aday listesinde ray noktalarını görüyor. Sonuç bu bilgi düzeyi için geçerli.
 
+## Aşama 3c — hibrit denetleyici (kural + arızada LLM danışman)
+
+**Soru:** 3b'de LLM'in tek artısı arızadaydı. LLM'i yalnızca arıza belirtisinde devreye alan bir hibrit, normal işletmede kuralın enerjisini koruyup arızada LLM'in güvenliğini kazanabilir mi?
+
+**Tasarım** (plan ve tüm kararlar: [docs/plan_hibrit.md](docs/plan_hibrit.md)):
+- **Dedektör:** Yalnızca ölçülebilir sinyaller kullanır: T0 düşüşü, T0'ın zarf altına inmesi, alt/üst doyum, kalıcı sapma, model–ölçüm uyumsuzluğu. Her sinyal için kalıcılık süresi ve histerezis var.
+- **Durum makinesi:** KAPALI → AKTİF → SOĞUMA.
+- **LLM'in rolü:** AKTİF durumda LLM yalnızca hedef pay önerir (2–4 °C); kural bunu kendi ray ve bant mantığıyla uygular.
+- **Çağrı zamanları:** AKTİF'e girişte, 10 dakikalık periyodik kararlarda ve yeni bir sinyal türü belirdiğinde.
+- **Kontrol-B:** LLM'siz karşılaştırma kolu; aynı dedektör, ama sabit pay artışı.
+- **Yeni tohum kümeleri:** `hybrid_calib` 5000–5059 (kalibrasyon), `hybrid_test` 6000–6059 (tek seferlik test).
+
+**Kalibrasyon** (LLM'siz, n = 70; sonra donduruldu):
+- Dedektör normal sınıfta 0 yanlış alarm verdi ve ön ısıtıcı arızalarının 35/35'ini en fazla 3 dk içinde tespit etti.
+- Kontrol-B pay artışı: Δc* = 0,5 °C. Pay artışının doyuma etkisi neredeyse yok. Arızada doyum, rampa hızları ve rayın ucu yüzünden **geçiş sırasında** oluşuyor; tepkisel olarak payı büyütmek bunu hızlandırmıyor.
+
+**Hipotez testi** (`hybrid_test`, n = 60, normal + arıza; 285 `claude -p` çağrısı):
+
+| Hipotez | Sonuç | Değer [%95 GA] |
+|---|---|---|
+| H1: normal sınıfta hibritin E'si kuraldan kötü değil (≤ +0,3) | **TUTTU** | 0,00 [0,00; 0,00]; hiç alarm yok, hibrit = kural |
+| H2: ön ısıtıcı arızasında hibrit kuraldan az doyuma giriyor | **TUTMADI** | −0,03 [−0,09; +0,01] puan |
+| H3: hibrit Kontrol-B'den doyumda ya da E'de iyi | **TUTMADI** | doyum −0,02 [−0,07; 0,00], E −0,01 [−0,03; +0,02] |
+| G: başarı ≥ %95 | **TUTTU** | normal 60/60, arıza 60/60 |
+
+**Yorum:**
+- LLM makul öneriler verdi: medyan 3,0 °C pay.
+- Ama büyük T0 düşüşünde bu pay fiziksel olarak uygulanamıyor. Rayın üst ucu ve güvenlik katmanının izdüşümü, uygulanan payı yaklaşık 2 °C'de tutuyor.
+- 3b'deki LLM avantajı payı **önceden** büyük tutmaktan geliyordu. Tepkisel bir danışman, aynı güvenlik ayarlarıyla bunu yeniden üretemiyor.
+
+## Aşama 4 — ekonomik MPC
+
+**Tasarım** (plan: [docs/plan_mpc.md](docs/plan_mpc.md)):
+- **Konum:** MPC kural ve LLM ile aynı yerde, hedef (F/V, T_sp) seçen üst katmanda. PID, güvenlik katmanı, rampa ve karar anları aynı.
+- **Öngörü:** Her aday hedef için PID + rampa + nominal reaktör kapalı çevrimi 30 dk ileri simüle ediliyor. Bütün adaylar toplu (vektörize) hesaplanıyor.
+- **Amaç:** Mol B başına enerji, artı kararlı durum uç terimi.
+- **Sert kısıtlar:** Pay ≥ güvenlik eşiği ve P ≥ P_nom. Tanımlar güvenlik katmanıyla aynı.
+- **Yumuşak kısıtlar:** Öngörülen doyum ve |e| ≤ e_max.
+- **İki kol:**
+  - **MPC-nom:** ölçülen T0 ve nominal kararlı durum kestirimi.
+  - **MPC-EKF:** [cA, cB, T, TK, T0] durumlarını T, TK ve T0 ölçümlerinden kestiren genişletilmiş Kalman filtresi.
+- **Ön ayar:** Yalnızca train + `hybrid_calib` tohumlarında yapıldı ve donduruldu (hareket cezası 0,5).
+- **Final kıyası:** 3b'nin final kümesinde (4000–4029) ve 3c'nin test kümesinde (6000–6059), kayıtlı LLM-3b ve hibrit koşularıyla tohum tohum eşleştirilerek.
+
+| Önceden kayıtlı karşılaştırma | 4000–4029 (n = 30) | 6000–6059 (n = 60) |
+|---|---|---|
+| M1 MPC-nom: normal ΔE kurala göre ≤ +0,3 | TUTTU; üstün: −0,02 [−0,03; −0,00] | TUTTU; üstün: −0,02 [−0,03; −0,01] |
+| M1 MPC-EKF | TUTTU: +0,11 [+0,09; +0,12] | TUTTU: +0,10 [+0,09; +0,11] |
+| M2 MPC-nom: ön ısıtıcı Δüst doyum < 0 | TUTMADI: −0,13 [−0,33; +0,00] | TUTMADI: +0,05 [−0,07; +0,16] |
+| M2 MPC-EKF | **TUTTU: −0,38 [−0,79; −0,08]** | **TUTTU: −0,23 [−0,39; −0,09]** |
+| M3: EKF − nom (iki yönlü) | fark var: ΔE +0,12, Δdoyum −0,25 | fark var: ΔE +0,12, Δdoyum −0,28 |
+| G: başarı ≥ %95 | 30/30 (iki kol, iki sınıf) | 60/60 |
+
+**Yorum:**
+- **Enerji:** MPC-nom kural kadar iyi. İstatistiksel üstünlüğü −0,02 kJ/mol B; pratikte önemsiz.
+- **MPC-EKF:** Ön ısıtıcı arızasında doyumu ve en kötü sapmayı iki kümede de anlamlı biçimde azaltıyor; bedeli yaklaşık +0,12 kJ/mol B. 6000 kümesinde hibritten de anlamlı biçimde iyi: Δdoyum −0,20 [−0,36; −0,05].
+- **Takas sırası:** kural ≈ MPC-nom (enerji) → MPC-EKF (küçük bedelle daha güvenli) → LLM-3b (en temkinli, en pahalı).
+
+Ayrıntılı tablolar: [RESULTS.md](RESULTS.md) §6–§7, `results/hybrid/test/summary.txt` ve `results/mpc/*/summary.txt`.
+
+## Animasyonlar
+
+Her GIF kendi koşu verimizden yeniden üretildi (`scripts/make_gif.py`):
+- Sabit PID, kural ve MPC deterministik simülasyonla.
+- LLM-3b yalnızca kayıtlı önbellekten; yeni çağrı yok.
+
+Her kol, kayıtlı final metrikleriyle birebir doğrulandı.
+
+Paneller:
+1. T ve hedef
+2. Ceket ısı yükü ve üst sınırı
+3. Pay ve 2 °C güvenlik eşiği
+4. Besleme sıcaklığı T0
+
+Doyum aralıkları gölgeli. Arıza başlangıcı ve bitişi kesikli çizgiyle işaretli.
+
+**Tohum 4011, arıza sınıfı (ön ısıtıcı arızası, 87–146. dk, T0 −3,95 °C):**
+
+| Kural | LLM ajanı (3b) |
+|---|---|
+| ![Kural, 4011](figures/02_kural_4011_fault.gif) | ![LLM-3b, 4011](figures/03_llm3b_4011_fault.gif) |
+
+| MPC-nom | MPC-EKF |
+|---|---|
+| ![MPC-nom, 4011](figures/04_mpc_nom_4011_fault.gif) | ![MPC-EKF, 4011](figures/05_mpc_ekf_4011_fault.gif) |
+
+**Tohum 4010, normal sınıf** (sabit PID'in başarısız olduğu tohum; doyum %9,5 > %1):
+- [sabit PID](figures/01_sabit_pid_4010_normal.gif)
+- [kural](figures/02_kural_4010_normal.gif)
+- [LLM-3b](figures/03_llm3b_4010_normal.gif)
+- [MPC-nom](figures/04_mpc_nom_4010_normal.gif)
+- [MPC-EKF](figures/05_mpc_ekf_4010_normal.gif)
+
 ## Tohum kümeleri ve seçim süreci
 
 | Küme | Tohumlar | n | Kullanım |
@@ -308,12 +442,14 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor ve E yapay olarak dü
 | Eğitim (`train`) | 1000–1009 | 10 | Ayar: PID tanılama/ayar, kural parametreleri; 3b'de hafızanın oluşturulması |
 | Doğrulama (`val`) | 3000–3099 | 100 | Seçim: `margin_guard_C`; 3b'de LLM için final öncesi kontrol (3000–3029, seçim yok) |
 | Geliştirme testi (`test`) | 2000–2029 | 30 | Aşama 2–3a değerlendirmeleri (geliştirme sırasında görüldü) |
-| Final test (`final_test`) | 4000–4029 | 30 | Yalnızca final kıyasta bir kez; `run_llm_final.py --final` (Aşama 3b) |
+| Final test (`final_test`) | 4000–4029 | 30 | Final kıyas: 3b (`run_llm_final.py --final`); Aşama 4'te MPC için yeniden (MPC ayarları buna bakılmadan donduruldu) |
+| Hibrit kalibrasyon (`hybrid_calib`) | 5000–5059 | 60 | 3c dedektör/Kontrol-B kalibrasyonu, 4 MPC ön ayarı (train ile birlikte) |
+| Hibrit test (`hybrid_test`) | 6000–6059 | 60 | 3c hipotez testi (tek sefer); Aşama 4'te MPC final kıyası |
 
-**Neden dört küme var:**
+**Neden ayrı kümeler var:**
 - **2000–2029 artık "geliştirme testi".** Bu tohumlar Aşama 2'de PID'in güvenli payını, Aşama 3a'da kural sonuçlarını ve eşik duyarlılığını görmek için kullanıldı. Hangi eşiğin güvenli olduğu bu kümede görüldükten sonra seçim burada yapılsaydı, test sonucu iyimser olurdu (test kümesi sızıntısı).
 - **Doğrulama kümesi büyük.** Seçim, %95 başarı ölçütüne yakın oranları ayırt edebilmeli. 10 eğitim tohumunda bütün adaylar %100 başarı verdiği için ayrım yapılamıyordu; n = 100'de %95 Wilson güven aralığının genişliği yaklaşık ±5 puan.
-- **Final test kümesi yalnızca son kıyasta kullanıldı.** Ayarda, seçimde ve geliştirmede kullanılmadı. Sabit PID, kural tabanlı denetleyici ve LLM ajanı burada, sabitlenmiş yapılandırmalarla bir kez karşılaştırıldı (Aşama 3b). Sonuçlara bakılarak hiçbir ayar değiştirilmedi.
+- **Final kümeleri yalnızca son kıyaslarda kullanıldı.** Ayarda, seçimde ve geliştirmede kullanılmadılar. 4000–4029'da sabit PID, kural ve LLM ajanı sabitlenmiş yapılandırmalarla bir kez karşılaştırıldı (3b). Aşama 4'te aynı küme MPC için ikinci kez kullanıldı; MPC ayarları bu kümeye bakılmadan donduruldu. 6000–6059 önce 3c hipotez testinde, sonra MPC kıyasında kullanıldı. Hiçbir aşamada final sonuçlarına bakılarak ayar değiştirilmedi.
 - **Kesişme yok.** Kümelerin kesişmediği hem `SeedSettings.assert_disjoint()` hem de bir testle denetleniyor.
 
 **Eşik seçimi** (`python scripts/run_supervisor_select_guard.py`):
@@ -332,6 +468,10 @@ Aynı doğrulama tohumlarında sabit PID'in (nominal) başarısı 89/100 [0,81; 
 
 ## LLM erişimi
 
-Aşama 3b'de Anthropic API anahtarı kullanılmadı. LLM çağrıları Claude Code'un `claude -p` komutuyla, kullanıcının Claude planı üzerinden yapıldı; bunun için `claude` CLI'ının kurulu ve oturumunun açık olması yeterli.
+Aşama 3b ve 3c'de Anthropic API anahtarı kullanılmadı. LLM çağrıları Claude Code'un `claude -p` komutuyla, kullanıcının Claude planı üzerinden yapıldı. Yeni LLM koşuları için `claude` CLI'ının kurulu ve oturumunun açık olması gerekir. Mevcut sonuçları yeniden üretmek ve doğrulamak için gerekmez; commit'lenmiş yanıt önbellekleri yeterli.
 
 Arka uç değiştirilebilir. İleride bir API ya da yerel model (ör. Ollama) arka ucu eklenirse gizli bilgiler proje kökündeki `.env` dosyasında tutulmalı. `.env` dosyası `.gitignore` içinde, bu yüzden **asla commit'lenmez**.
+
+## Lisans
+
+MIT — bkz. [LICENSE](LICENSE).

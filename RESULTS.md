@@ -4,7 +4,7 @@ Bütün sayılar `results/` altındaki CSV dosyalarından alındı. Her tablonun
 
 - **Birimler:** E [kJ/mol B], P [mol B/sa], Q̇K [kJ/sa], F/V [1/sa], sıcaklık [°C].
 - **Aşama 2–3 senaryosu:** ε = 0,8, normal ve arıza bozucu sınıfları.
-- **Tohum kümeleri:** eğitim 1000–1009, doğrulama 3000–3099 (n = 100), geliştirme testi 2000–2029 (n = 30), final test 4000–4029 (n = 30; yalnızca Aşama 3b final kıyasında, bir kez). Tablolarda "test" geliştirme testi demek.
+- **Tohum kümeleri:** eğitim 1000–1009, doğrulama 3000–3099 (n = 100), geliştirme testi 2000–2029 (n = 30), final test 4000–4029 (n = 30; 3b final kıyası, Aşama 4'te MPC için yeniden), hibrit kalibrasyon 5000–5059 ve hibrit test 6000–6059 (n = 60; 3c testi ve Aşama 4 MPC kıyası). Tablolarda "test" geliştirme testi demek.
 - **Güven aralıkları (GA):** %95; başarı için Wilson, farklar için eşleştirilmiş bootstrap.
 
 ---
@@ -199,3 +199,81 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor; bu tohumlarda E'si y
 - **Bağımlı sınıflar:** Aynı tohumun normal ve arıza koşuları yanıt önbelleğini paylaşıyor. Arıza öncesi kararlar iki sınıfta aynı olduğu için sınıflar bağımsız değil.
 - **Yeniden üretilebilirlik:** LLM kararları deterministik değil. Commit'lenmiş önbellekle koşular birebir yeniden oynatılabilir. Yeni bir koşu kararları bir ray adımı kadar farklı verebilir, ama ölçülen koşu düzeyi E farkı ≤ 0,03 kJ/mol B.
 - **Ortak bilgi düzeyi:** Kural ve LLM aynı model tabanlı tahminciyi (nominal cA0) ve aynı ray adaylarını görüyor. Sonuç bu bilgi düzeyi için geçerli.
+
+## 6. Hibrit denetleyici (Aşama 3c)
+
+**Kurgu:** Normal işletmede kural çalışıyor. Arıza dedektörü alarm verince LLM danışman devreye giriyor ve yalnızca hedef payı öneriyor (2–4 °C). Kontrol-B, LLM'siz karşılaştırma kolu: aynı dedektör alarm verince hedef payı sabit bir miktar artırıyor (Δc* = 0,5 °C).
+
+Dedektör eşikleri ve Kontrol-B, train + hybrid_calib üzerinde (n = 70) LLM'siz kalibre edilip donduruldu. Bu kümede dedektör:
+- normal sınıfta 0 yanlış alarm verdi;
+- ön ısıtıcı arızalarının 35/35'ini ortalama 2,5 dk (en fazla 3 dk) içinde tespit etti.
+
+**Hipotez testi** (hybrid_test 6000–6059, n = 60, tek sefer):
+
+| Sınıf | Kol | Başarı | E | Üst doyum | maks.\|e\| |
+|---|---|---|---|---|---|
+| Normal | Sabit PID | 56/60 | 50,96 | %0,74 | 0,68 |
+| | Kural / Kontrol-B / Hibrit | 60/60 | 49,12 | %0,00 | 0,72 |
+| Ön ısıtıcı (n = 34) | Sabit PID | 34/34 | 49,29 | %16,96 | 3,83 |
+| | Kural | 34/34 | 48,90 | %1,45 | 1,57 |
+| | Kontrol-B | 34/34 | 48,98 | %1,44 | 1,57 |
+| | Hibrit | 34/34 | 48,97 | %1,41 | 1,57 |
+| Soğutma kaybı (n = 26) | Kural / Kontrol-B / Hibrit | 26/26 | 49,13 | %0,00 | 0,64 |
+
+<sub>Kaynak: `results/hybrid/test/summary.txt`, `hypotheses.json`, `runs.csv`, `baseline_runs.csv`. Toplam 285 `claude -p` çağrısı (iki oturum); kaydedilen 120 birimde LLM hatası yok.</sub>
+
+| Hipotez | Sonuç | Değer [%95 GA] |
+|---|---|---|
+| H1: normal ΔE(hibrit − kural) ≤ +0,3 | TUTTU | 0,00 [0,00; 0,00] |
+| H2: ön ısıtıcı Δüst doyum(hibrit − kural) < 0 | TUTMADI | −0,03 [−0,09; +0,01] puan |
+| H3: hibrit, Kontrol-B'den doyumda ya da E'de iyi | TUTMADI | doyum −0,02 [−0,07; 0,00], E −0,01 [−0,03; +0,02] |
+| G: başarı ≥ %95 | TUTTU | 60/60, 60/60 |
+
+- **Hibrit etkisiz kaldı.** LLM yüksek pay önerdi (medyan 3,0 °C; önerilerin 62'si 4,0 °C), ama büyük bir T0 düşüşünde bu öneri uygulanamıyor. Kural rayın ucunu seçiyor, güvenlik katmanı da noktayı koruma eşiğine taşıyor; uygulanan pay böylece yaklaşık 2 °C'de kalıyor.
+- **Doyumu belirleyen geçiş süresi.** Doyumun büyük kısmı arızanın 2.–15. dakikalarında, yani tespitten sonra oluşuyor. Burada belirleyici olan, hedef payın büyüklüğü değil, rampa hızıyla sınırlanan geçiş süresi.
+- **3b'deki avantajın kaynağı.** 3b LLM'inin arızadaki avantajı, payı arızadan önce büyük tutmasından geliyordu. Tepkisel bir danışman bunu üretemiyor.
+
+## 7. Ekonomik MPC (Aşama 4)
+
+**Kurgu:** MPC, kural ve LLM ile aynı üst katmanda hedef (F/V, T_sp) seçiyor.
+- **Öngörü:** 30 dk; PID + rampa + nominal model kapalı çevrimi.
+- **Amaç:** mol B başına enerji.
+- **Kısıtlar:** pay ≥ 2 °C ve P ≥ P_nom sert kısıt; öngörülen doyum ve |e| yumuşak kısıt.
+- **Kollar:** MPC-nom (ölçülen T0, nominal kestirim) ve MPC-EKF (durum ve T0 için genişletilmiş Kalman filtresi).
+- **Ayar:** Hareket cezası train + hybrid_calib üzerinde seçilip donduruldu (0,5).
+
+**Final kıyası:**
+
+| | Kol | Normal E | Ön ısıtıcı üst doyum | Ön ısıtıcı maks.\|e\| | Başarı (normal) |
+|---|---|---|---|---|---|
+| **4000–4029** | Sabit PID | 50,94 | %17,21 | 4,75 | 28/30 |
+| | Kural | 49,16 | %1,91 | 1,61 | 30/30 |
+| | LLM-3b | 50,59 | %1,07 | 1,28 | 30/30 |
+| | MPC-nom | 49,14 | %1,78 | 1,56 | 30/30 |
+| | MPC-EKF | 49,26 | %1,53 | 1,50 | 30/30 |
+| **6000–6059** | Sabit PID | 50,96 | %16,96 | 3,83 | 56/60 |
+| | Kural | 49,12 | %1,45 | 1,57 | 60/60 |
+| | Hibrit | 49,12 | %1,41 | 1,57 | 60/60 |
+| | MPC-nom | 49,10 | %1,49 | 1,49 | 60/60 |
+| | MPC-EKF | 49,22 | %1,22 | 1,37 | 60/60 |
+
+<sub>Kaynak: `results/mpc/final_test/summary.txt`, `results/mpc/hybrid_test/summary.txt`, `hypotheses.json`. LLM-3b ve hibrit kayıtlı koşulardan, tohum tohum eşleştirildi.</sub>
+
+| Karşılaştırma | 4000–4029 | 6000–6059 |
+|---|---|---|
+| M1 MPC-nom: normal ΔE vs kural ≤ +0,3 | TUTTU: −0,02 [−0,03; −0,00] (üstün) | TUTTU: −0,02 [−0,03; −0,01] (üstün) |
+| M1 MPC-EKF | TUTTU: +0,11 [+0,09; +0,12] | TUTTU: +0,10 [+0,09; +0,11] |
+| M2 MPC-nom: ön ısıtıcı Δüst doyum vs kural < 0 | TUTMADI: −0,13 [−0,33; +0,00] | TUTMADI: +0,05 [−0,07; +0,16] |
+| M2 MPC-EKF | TUTTU: −0,38 [−0,79; −0,08] | TUTTU: −0,23 [−0,39; −0,09] |
+| M3: EKF − nom | ΔE +0,12; Δdoyum −0,25 [−0,61; −0,03] | ΔE +0,12; Δdoyum −0,28 [−0,42; −0,14] |
+| G: başarı ≥ %95 | TUTTU (30/30) | TUTTU (60/60) |
+
+- **MPC-nom:** Enerjide kural kadar iyi. Aradaki fark istatistiksel olarak anlamlı ama pratikte önemsiz.
+- **MPC-EKF:** Model tabanlı kestirimle ön ısıtıcı arızasında doyumu ve sapmayı anlamlı biçimde azaltıyor. Bedeli küçük: yaklaşık +0,12 kJ/mol B. Bu, kural ile LLM-3b arasındaki enerji farkının onda biri. 6000 kümesinde hibritten de iyi: Δdoyum −0,20 [−0,36; −0,05].
+- **Sınırlar:**
+  - Farklar mutlak olarak küçük: ön ısıtıcı doyumunda puanın onda biri düzeyinde.
+  - 4000–4029 kümesi projede ikinci kez kullanıldı. MPC için görülmemiş veri; ayarlar bu kümeye bakılmadan donduruldu.
+
+## 8. Animasyonlar
+
+Tohum 4010'da (normal sınıf) ve 4011'de (arıza sınıfı, ön ısıtıcı) beş denetleyicinin GIF'leri `figures/` altında: sabit PID, kural, LLM-3b, MPC-nom, MPC-EKF. Her GIF, koşunun yeniden üretilmesiyle çizildi ve kayıtlı final metrikleriyle (E, doyum, maks.|e|, başarı) birebir doğrulandı. LLM-3b yalnızca önbellekten oynatıldı, yeni çağrı yapılmadı. Örnekler README'de.

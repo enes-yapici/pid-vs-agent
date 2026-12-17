@@ -1,4 +1,6 @@
-numpy
-scipy
-matplotlib
-pytest
+# Python 3.12+ (tomllib, iç içe tırnaklı f-string'ler). Aşağıdaki sürümlerle (Python 3.13.8) test edildi.
+numpy==2.5.4
+scipy==1.18.1
+matplotlib==3.11.2
+pillow==13.0.0   # GIF üretimi (scripts/make_gif.py)
+pytest==9.2.0
