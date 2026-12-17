@@ -111,7 +111,7 @@ Betikler bu sırayla çalıştırılmalı: `run_pid_tune.py` için `design_model
 - Aşama 1d optimumlarının kazancı nominalden %17–22 düşük.
 
 **Ayar:**
-- Tek bir PID kullanılıyor ve Aşama 3'teki ajan da aynı PID'i kullanacak.
+- Tek bir PID kullanılıyor; Aşama 3 ve 4'teki bütün denetleyiciler (kural, LLM, hibrit, MPC) aynı PID'in üstünde çalıştı.
 - SIMC kuralları, nominal tasarım modeliyle uygulandı. Tek ayar parametresi τc/θ, yalnızca eğitim tohumlarıyla ve normal sınıfta seçildi.
 - Ölçüt: J = ort.|e| + λ·(üst + alt doyum oranı).
 - Seçim kuralı göreli minimax: J / (o noktadaki en iyi J) oranının en kötüsü küçültülür.
@@ -159,6 +159,8 @@ python scripts/run_supervisor_eval.py               # sabit PID / hold / kural, 
 python scripts/run_supervisor_guard_sensitivity.py  # koruma eşiği duyarlılığı
 ```
 
+**Hold kolu:** Hiç hedef değişikliği önermeyen bir denetleyici. Yalnızca güvenlik katmanının tek başına etkisini ayırmak için karşılaştırmaya eklendi.
+
 **Katmanlar:** denetleyici → güvenlik katmanı → rampa (değişim hızı limitleri) → Aşama 2 PID → reaktör. Denetleyici T_sp ve F/V hedeflerini ayarlar.
 
 **Karar zamanı:**
@@ -197,7 +199,7 @@ python scripts/run_supervisor_guard_sensitivity.py  # koruma eşiği duyarlılı
 | Koruma eşiği | Kural, normal: başarı | ΔE [kJ/mol B] | ΔP | Ön ısıtıcı arızası: üst doyum (sabit PID %16,7) |
 |---|---|---|---|---|
 | 1,0 °C | %93 ✗ | −3,47 [−4,00; −2,93] | +18,7 | %4,2 |
-| 1,5 °C (mevcut) | %93 ✗ | −2,96 [−3,49; −2,41] | +16,5 | %3,4 |
+| 1,5 °C | %93 ✗ | −2,96 [−3,49; −2,41] | +16,5 | %3,4 |
 | 2,0 °C | %100 | −1,79 [−2,34; −1,23] | +12,8 | %2,0 |
 | 2,5 °C | %100 | −0,53 [−1,08; +0,04] | +9,2 | %0,9 |
 
@@ -303,7 +305,7 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor ve E yapay olarak dü
   - Bunun bedeli enerji: LLM'in E'si sabit PID'e göre +0,80 [+0,09; +1,49] daha yüksek.
 - **Soğutma kaybı (n = 14):** Üç denetleyici de rahat geçiyor. LLM'in E farkı −0,08 [−0,94; +0,76].
 
-<sub>Kaynak: `results/supervisor/llm_final/summary.txt`, `runs.csv`. Toplam 1.705 `claude -p` çağrısı (7 oturum); tamamlanan 60 birimde LLM hatası yok. Bir oturumdaki plan limiti hataları, yarım kalıp baştan koşulan birimde kaldı.</sub>
+<sub>Kaynak: `results/supervisor/llm_final/summary.txt`, `runs.csv`. 1.368 gerçek `claude -p` çağrısı hesaba girdi; plan limitinde kesilip baştan koşulan oturum dahil toplam 1.705 çağrı (7 oturum). Tamamlanan 60 birimde LLM hatası yok. Bir oturumdaki plan limiti hataları, yarım kalıp baştan koşulan birimde kaldı.</sub>
 
 **Grafikler** (`python scripts/run_llm_figures.py`, LLM çağrısı yok; ayrıntılı yorum `RESULTS.md` §5'te):
 
@@ -358,7 +360,7 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor ve E yapay olarak dü
 - Dedektör normal sınıfta 0 yanlış alarm verdi ve ön ısıtıcı arızalarının 35/35'ini en fazla 3 dk içinde tespit etti.
 - Kontrol-B pay artışı: Δc* = 0,5 °C. Pay artışının doyuma etkisi neredeyse yok. Arızada doyum, rampa hızları ve rayın ucu yüzünden **geçiş sırasında** oluşuyor; tepkisel olarak payı büyütmek bunu hızlandırmıyor.
 
-**Hipotez testi** (`hybrid_test`, n = 60, normal + arıza; 285 `claude -p` çağrısı):
+**Hipotez testi** (`hybrid_test`, n = 60, normal + arıza; 259 gerçek `claude -p` çağrısı; yeniden denemeler dahil toplam 285):
 
 | Hipotez | Sonuç | Değer [%95 GA] |
 |---|---|---|
@@ -443,7 +445,7 @@ Doyum aralıkları gölgeli. Arıza başlangıcı ve bitişi kesikli çizgiyle i
 | Doğrulama (`val`) | 3000–3099 | 100 | Seçim: `margin_guard_C`; 3b'de LLM için final öncesi kontrol (3000–3029, seçim yok) |
 | Geliştirme testi (`test`) | 2000–2029 | 30 | Aşama 2–3a değerlendirmeleri (geliştirme sırasında görüldü) |
 | Final test (`final_test`) | 4000–4029 | 30 | Final kıyas: 3b (`run_llm_final.py --final`); Aşama 4'te MPC için yeniden (MPC ayarları buna bakılmadan donduruldu) |
-| Hibrit kalibrasyon (`hybrid_calib`) | 5000–5059 | 60 | 3c dedektör/Kontrol-B kalibrasyonu, 4 MPC ön ayarı (train ile birlikte) |
+| Hibrit kalibrasyon (`hybrid_calib`) | 5000–5059 | 60 | 3c dedektör/Kontrol-B kalibrasyonu, Aşama 4 MPC ön ayarı (train ile birlikte) |
 | Hibrit test (`hybrid_test`) | 6000–6059 | 60 | 3c hipotez testi (tek sefer); Aşama 4'te MPC final kıyası |
 
 **Neden ayrı kümeler var:**
@@ -455,7 +457,7 @@ Doyum aralıkları gölgeli. Arıza başlangıcı ve bitişi kesikli çizgiyle i
 **Eşik seçimi** (`python scripts/run_supervisor_select_guard.py`):
 - Her eşik g ∈ {1,0; 1,5; 2,0; 2,5} için kural yalnızca eğitim tohumlarında ayarlandı.
 - Normal sınıfta doğrulama başarısı ≥ %95 olan **en agresif eşik** seçildi: **`margin_guard_C` = 2,0 °C**.
-- Eşik yapılandırmaya sabitlendi; "pay düşük" tetikleyicisinin eşiği de aynı değer. Aşama 3b de bu değeri kullanacak.
+- Eşik yapılandırmaya sabitlendi; "pay düşük" tetikleyicisinin eşiği de aynı değer. Aşama 3b, 3c ve 4 de bu değeri kullandı.
 
 | Eşik | Doğrulamada kural başarısı (n = 100) | ΔE (sabit PID'e göre) [%95 GA] |
 |---|---|---|

@@ -157,7 +157,7 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor; bu tohumlarda E'si y
 
 ![Ön ısıtıcı arızasında enerji–güvenlik takası](results/supervisor/llm_final/figures/preheater_tradeoff.png)
 
-<sub>Kaynak: `results/supervisor/llm_final/summary.txt`, `runs.csv`. Grafiklerin sayıları `results/supervisor/llm_final/figures/final_table.csv` dosyasında; grafikler `python scripts/run_llm_figures.py` ile, LLM çağrısı yapılmadan üretildi. Toplam 1.705 çağrı (7 oturum); tamamlanan 60 birimde LLM hatası yok. ΔE'ler sabit PID'e göre, eşleştirilmiş.</sub>
+<sub>Kaynak: `results/supervisor/llm_final/summary.txt`, `runs.csv`. Grafiklerin sayıları `results/supervisor/llm_final/figures/final_table.csv` dosyasında; grafikler `python scripts/run_llm_figures.py` ile, LLM çağrısı yapılmadan üretildi. 1.368 gerçek çağrı hesaba girdi; kesilip baştan koşulan oturum dahil toplam 1.705 çağrı (7 oturum). Tamamlanan 60 birimde LLM hatası yok. ΔE'ler sabit PID'e göre, eşleştirilmiş.</sub>
 
 **Ön ısıtıcı arızasında LLM ile kural arasındaki eşleştirilmiş farklar:**
 - toplam doyum: −0,84 puan [−1,39; −0,36]
@@ -184,7 +184,7 @@ Sabit PID'in başarısız olduğu 5 tohumda pay tükeniyor; bu tohumlarda E'si y
 5. **Maliyet:**
    - Koşu başına yaklaşık 34 çağrı (normal); arıza koşularında yaklaşık 12, çünkü arıza öncesi kararlar önbellekten geliyor.
    - Çağrı başına yaklaşık 6 s gecikme. 10 dakikalık karar aralığına sığıyor.
-   - Final tek başına 1.705 çağrı ve yaklaşık 7 adet 5 saatlik plan penceresi sürdü.
+   - Final, hesaba giren 1.368 çağrı (kesilen oturum dahil toplam 1.705) ve yaklaşık 7 adet 5 saatlik plan penceresi sürdü.
 
 **Pratik öneri:**
 - Varsayılan denetleyici kural tabanlı olmalı.
@@ -220,7 +220,7 @@ Dedektör eşikleri ve Kontrol-B, train + hybrid_calib üzerinde (n = 70) LLM'si
 | | Hibrit | 34/34 | 48,97 | %1,41 | 1,57 |
 | Soğutma kaybı (n = 26) | Kural / Kontrol-B / Hibrit | 26/26 | 49,13 | %0,00 | 0,64 |
 
-<sub>Kaynak: `results/hybrid/test/summary.txt`, `hypotheses.json`, `runs.csv`, `baseline_runs.csv`. Toplam 285 `claude -p` çağrısı (iki oturum); kaydedilen 120 birimde LLM hatası yok.</sub>
+<sub>Kaynak: `results/hybrid/test/summary.txt`, `hypotheses.json`, `runs.csv`, `baseline_runs.csv`. 259 gerçek `claude -p` çağrısı hesaba girdi; yeniden denemeler dahil toplam 285 (iki oturum). Kaydedilen 120 birimde LLM hatası yok.</sub>
 
 | Hipotez | Sonuç | Değer [%95 GA] |
 |---|---|---|
